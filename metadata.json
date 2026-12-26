@@ -1,0 +1,6 @@
+{
+  "name": "Konek",
+  "description": "A simple dark-themed single-page hub showcasing all of Konek's social links and scannable QR codes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

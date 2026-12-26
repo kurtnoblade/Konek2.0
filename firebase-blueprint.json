@@ -1,0 +1,145 @@
+{
+  "entities": {
+    "UserPageProfile": {
+      "title": "UserPageProfile",
+      "description": "A user's personal public brand profile for their Konek socials & QR page. Contains no private PII.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user who owns this page."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Display name shown on the user's page."
+        },
+        "tagline": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Short subtitle shown beneath the display name."
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 180000,
+          "pattern": "^(|https?://.+|data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+)$",
+          "description": "Optional HTTPS image URL or compressed square data URI for the profile picture."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last update."
+        }
+      },
+      "required": ["ownerId", "name", "tagline", "photoUrl", "updatedAt"]
+    },
+    "UserSocialChannel": {
+      "title": "UserSocialChannel",
+      "description": "An individual social link and QR code owned by a specific user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user who owns this social channel."
+        },
+        "platform": {
+          "type": "string",
+          "enum": [
+            "instagram",
+            "facebook",
+            "tiktok",
+            "x",
+            "youtube",
+            "linkedin",
+            "whatsapp",
+            "telegram",
+            "threads",
+            "github",
+            "discord",
+            "spotify",
+            "email",
+            "website"
+          ],
+          "description": "Social platform icon identifier."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Display name shown on the card."
+        },
+        "handle": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional handle or short descriptor."
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "pattern": "^(https?://|mailto:|tel:).+$",
+          "description": "Direct clickable destination link."
+        },
+        "qrMode": {
+          "type": "string",
+          "enum": ["auto", "custom_value", "custom_image"],
+          "description": "How the QR code is generated or supplied."
+        },
+        "qrValue": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional custom URL or text encoded in the QR code when qrMode is custom_value."
+        },
+        "qrImageUrl": {
+          "type": "string",
+          "maxLength": 220000,
+          "pattern": "^(|https?://.+|data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+)$",
+          "description": "Optional HTTPS image URL or compressed data URI for an uploaded QR image when qrMode is custom_image."
+        },
+        "visible": {
+          "type": "boolean",
+          "description": "Whether the channel appears on the public page."
+        },
+        "order": {
+          "type": "integer",
+          "description": "Sort position of the channel (0 to 1000)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "platform",
+        "label",
+        "handle",
+        "url",
+        "qrMode",
+        "qrValue",
+        "qrImageUrl",
+        "visible",
+        "order",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/page/{docId}": {
+      "schema": { "$ref": "#/entities/UserPageProfile" },
+      "description": "Per-user public profile document (uses docId 'main'). Publicly readable for sharing; writable only by owner."
+    },
+    "/users/{userId}/socials/{socialId}": {
+      "schema": { "$ref": "#/entities/UserSocialChannel" },
+      "description": "Per-user ordered social links and QR codes. Publicly readable for sharing; writable only by owner."
+    }
+  }
+}

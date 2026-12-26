@@ -1,0 +1,182 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net (also disables legacy shared /pages/konek overwrites)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidPlatform(platform) {
+      return platform is string && platform in [
+        'instagram',
+        'facebook',
+        'tiktok',
+        'x',
+        'youtube',
+        'linkedin',
+        'whatsapp',
+        'telegram',
+        'threads',
+        'github',
+        'discord',
+        'spotify',
+        'email',
+        'website'
+      ];
+    }
+
+    function isValidQrMode(mode) {
+      return mode is string && mode in ['auto', 'custom_value', 'custom_image'];
+    }
+
+    function isValidActionUrl(url) {
+      return url is string &&
+        url.size() >= 1 &&
+        url.size() <= 500 &&
+        url.matches('^(https?://|mailto:|tel:).+$');
+    }
+
+    function isValidImageSource(value, maxLen) {
+      return value is string &&
+        value.size() <= maxLen &&
+        value.matches('^(|https?://.+|data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+)$');
+    }
+
+    function isValidUserPageProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'tagline', 'photoUrl', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'name', 'tagline', 'photoUrl', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.tagline is string && data.tagline.size() <= 240 &&
+        isValidImageSource(data.photoUrl, 180000) &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidUserSocialChannel(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'platform',
+          'label',
+          'handle',
+          'url',
+          'qrMode',
+          'qrValue',
+          'qrImageUrl',
+          'visible',
+          'order',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'platform',
+          'label',
+          'handle',
+          'url',
+          'qrMode',
+          'qrValue',
+          'qrImageUrl',
+          'visible',
+          'order',
+          'updatedAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == userId &&
+        isValidPlatform(data.platform) &&
+        data.label is string && data.label.size() >= 1 && data.label.size() <= 60 &&
+        data.handle is string && data.handle.size() <= 80 &&
+        isValidActionUrl(data.url) &&
+        isValidQrMode(data.qrMode) &&
+        data.qrValue is string && data.qrValue.size() <= 500 &&
+        isValidImageSource(data.qrImageUrl, 220000) &&
+        data.visible is bool &&
+        data.order is int && data.order >= 0 && data.order <= 1000 &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    // Isolated per-user spaces: no PII stored here; publicly readable for share links,
+    // strictly writable only by the verified owner matching {userId}.
+    match /users/{userId} {
+      allow read, write: if false;
+
+      match /page/{docId} {
+        allow get: if isValidId(userId) && docId == 'main';
+        allow list: if false;
+
+        allow create: if isOwner(userId) &&
+          isValidId(userId) &&
+          docId == 'main' &&
+          isValidUserPageProfile(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(userId) &&
+          docId == 'main' &&
+          isValidUserPageProfile(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name',
+            'tagline',
+            'photoUrl',
+            'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && docId == 'main';
+      }
+
+      match /socials/{socialId} {
+        allow get: if isValidId(userId) && isValidId(socialId);
+        allow list: if isValidId(userId) && (resource.data.visible == true || isOwner(userId));
+
+        allow create: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(socialId) &&
+          isValidUserSocialChannel(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(socialId) &&
+          isValidUserSocialChannel(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'platform',
+            'label',
+            'handle',
+            'url',
+            'qrMode',
+            'qrValue',
+            'qrImageUrl',
+            'visible',
+            'order',
+            'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(socialId);
+      }
+    }
+  }
+}
