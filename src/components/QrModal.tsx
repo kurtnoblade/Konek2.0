@@ -119,13 +119,18 @@ export function QrModal({ brandName, target, onClose }: QrModalProps) {
           </button>
         </div>
 
-        <div className="mb-5 flex items-center justify-center rounded-2xl bg-white p-6">
+        <div
+          className="mb-5 flex items-center justify-center rounded-2xl p-6"
+          style={{ backgroundColor: target.qrBgColor || '#FFFFFF' }}
+        >
           <div ref={qrContainerRef}>
             <QrDisplay
               value={target.qrValue}
               imageUrl={target.qrImageUrl}
               size={256}
               alt={`${target.title} QR code`}
+              fgColor={target.qrFgColor}
+              bgColor={target.qrBgColor}
             />
           </div>
         </div>

@@ -2,7 +2,6 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Global default-deny safety net (also disables legacy shared /pages/konek overwrites)
     match /{document=**} {
       allow read, write: if false;
     }
@@ -31,22 +30,35 @@ service cloud.firestore {
       return isVerifiedUser() && request.auth.uid == userId;
     }
 
+    function isValidHexColor(color) {
+      return color is string && color.matches('^#[0-9a-fA-F]{6}$');
+    }
+
+    function isValidOptionalHexColor(color) {
+      return color is string && color.matches('^(|#[0-9a-fA-F]{6})$');
+    }
+
+    function isValidTheme(theme) {
+      return theme is string && theme in ['obsidian', 'midnight', 'forest', 'espresso', 'plum', 'sand', 'paper'];
+    }
+
+    function isValidFontStyle(font) {
+      return font is string && font in ['modern', 'editorial', 'minimal', 'condensed', 'serif', 'handwritten', 'mono'];
+    }
+
+    function isValidCardStyle(style) {
+      return style is string && style in ['matte', 'glass', 'outline', 'soft'];
+    }
+
+    function isValidAvatarShape(shape) {
+      return shape is string && shape in ['circle', 'rounded', 'square'];
+    }
+
     function isValidPlatform(platform) {
       return platform is string && platform in [
-        'instagram',
-        'facebook',
-        'tiktok',
-        'x',
-        'youtube',
-        'linkedin',
-        'whatsapp',
-        'telegram',
-        'threads',
-        'github',
-        'discord',
-        'spotify',
-        'email',
-        'website'
+        'instagram', 'facebook', 'tiktok', 'x', 'youtube', 'linkedin',
+        'whatsapp', 'telegram', 'threads', 'github', 'discord', 'spotify',
+        'email', 'website'
       ];
     }
 
@@ -61,49 +73,94 @@ service cloud.firestore {
         url.matches('^(https?://|mailto:|tel:).+$');
     }
 
+    function isValidOptionalActionUrl(url) {
+      return url is string &&
+        url.size() <= 500 &&
+        url.matches('^(|(https?://|mailto:|tel:).+)$');
+    }
+
     function isValidImageSource(value, maxLen) {
       return value is string &&
         value.size() <= maxLen &&
         value.matches('^(|https?://.+|data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+)$');
     }
 
+    function isValidCustomDesign(d) {
+      return d is map &&
+        d.keys().hasAll([
+          'bgMode', 'bgColor', 'bgGradientFrom', 'bgGradientTo', 'bgGradientAngle',
+          'bgGradientType', 'bgPattern', 'patternOpacity', 'useCustomColors',
+          'cardBgColor', 'cardOpacity', 'textColor', 'mutedColor', 'borderColor',
+          'cardRadius', 'cardBorderWidth', 'cardShadow', 'qrBgColor',
+          'headerAlign', 'gridColumns'
+        ]) &&
+        d.keys().hasOnly([
+          'bgMode', 'bgColor', 'bgGradientFrom', 'bgGradientTo', 'bgGradientAngle',
+          'bgGradientType', 'bgPattern', 'patternOpacity', 'useCustomColors',
+          'cardBgColor', 'cardOpacity', 'textColor', 'mutedColor', 'borderColor',
+          'cardRadius', 'cardBorderWidth', 'cardShadow', 'qrBgColor',
+          'headerAlign', 'gridColumns'
+        ]) &&
+        d.bgMode is string && d.bgMode in ['preset', 'solid', 'gradient'] &&
+        isValidHexColor(d.bgColor) &&
+        isValidHexColor(d.bgGradientFrom) &&
+        isValidHexColor(d.bgGradientTo) &&
+        d.bgGradientAngle is int && d.bgGradientAngle >= 0 && d.bgGradientAngle <= 360 &&
+        d.bgGradientType is string && d.bgGradientType in ['linear', 'radial'] &&
+        d.bgPattern is string && d.bgPattern in ['none', 'dots', 'grid', 'diagonal', 'waves'] &&
+        d.patternOpacity is int && d.patternOpacity >= 0 && d.patternOpacity <= 60 &&
+        d.useCustomColors is bool &&
+        isValidHexColor(d.cardBgColor) &&
+        d.cardOpacity is int && d.cardOpacity >= 0 && d.cardOpacity <= 100 &&
+        isValidHexColor(d.textColor) &&
+        isValidHexColor(d.mutedColor) &&
+        isValidHexColor(d.borderColor) &&
+        d.cardRadius is int && d.cardRadius >= 0 && d.cardRadius <= 36 &&
+        d.cardBorderWidth is int && d.cardBorderWidth >= 0 && d.cardBorderWidth <= 3 &&
+        d.cardShadow is string && d.cardShadow in ['none', 'soft', 'hard'] &&
+        isValidHexColor(d.qrBgColor) &&
+        d.headerAlign is string && d.headerAlign in ['center', 'left'] &&
+        d.gridColumns is int && d.gridColumns >= 1 && d.gridColumns <= 3;
+    }
+
     function isValidUserPageProfile(data, userId) {
-      return data.keys().hasAll(['ownerId', 'name', 'tagline', 'photoUrl', 'updatedAt']) &&
-        data.keys().hasOnly(['ownerId', 'name', 'tagline', 'photoUrl', 'updatedAt']) &&
+      return data.keys().hasAll([
+          'ownerId', 'name', 'tagline', 'photoUrl', 'bannerUrl', 'backgroundImageUrl',
+          'theme', 'accentColor', 'fontStyle', 'cardStyle', 'avatarShape',
+          'qrFgColor', 'bgDim', 'bgBlur', 'design', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'name', 'tagline', 'photoUrl', 'bannerUrl', 'backgroundImageUrl',
+          'theme', 'accentColor', 'fontStyle', 'cardStyle', 'avatarShape',
+          'qrFgColor', 'bgDim', 'bgBlur', 'design', 'updatedAt'
+        ]) &&
         data.ownerId is string && data.ownerId == userId &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
         data.tagline is string && data.tagline.size() <= 240 &&
         isValidImageSource(data.photoUrl, 180000) &&
+        isValidImageSource(data.bannerUrl, 220000) &&
+        isValidImageSource(data.backgroundImageUrl, 220000) &&
+        isValidTheme(data.theme) &&
+        isValidHexColor(data.accentColor) &&
+        isValidFontStyle(data.fontStyle) &&
+        isValidCardStyle(data.cardStyle) &&
+        isValidAvatarShape(data.avatarShape) &&
+        isValidHexColor(data.qrFgColor) &&
+        data.bgDim is int && data.bgDim >= 0 && data.bgDim <= 90 &&
+        data.bgBlur is int && data.bgBlur >= 0 && data.bgBlur <= 20 &&
+        isValidCustomDesign(data.design) &&
         data.updatedAt is timestamp &&
         data.updatedAt == request.time;
     }
 
     function isValidUserSocialChannel(data, userId) {
       return data.keys().hasAll([
-          'ownerId',
-          'platform',
-          'label',
-          'handle',
-          'url',
-          'qrMode',
-          'qrValue',
-          'qrImageUrl',
-          'visible',
-          'order',
-          'updatedAt'
+          'ownerId', 'platform', 'label', 'handle', 'url', 'qrMode',
+          'qrValue', 'qrImageUrl', 'visible', 'order', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'ownerId',
-          'platform',
-          'label',
-          'handle',
-          'url',
-          'qrMode',
-          'qrValue',
-          'qrImageUrl',
-          'visible',
-          'order',
-          'updatedAt'
+          'ownerId', 'platform', 'label', 'handle', 'url', 'qrMode',
+          'qrValue', 'qrImageUrl', 'visible', 'order', 'updatedAt'
         ]) &&
         data.ownerId is string && data.ownerId == userId &&
         isValidPlatform(data.platform) &&
@@ -119,8 +176,34 @@ service cloud.firestore {
         data.updatedAt == request.time;
     }
 
-    // Isolated per-user spaces: no PII stored here; publicly readable for share links,
-    // strictly writable only by the verified owner matching {userId}.
+    function isValidUserPageBlock(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'type', 'placement', 'title', 'body', 'imageUrl',
+          'imageAspect', 'linkUrl', 'align', 'bgColor', 'textColor',
+          'visible', 'order', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'type', 'placement', 'title', 'body', 'imageUrl',
+          'imageAspect', 'linkUrl', 'align', 'bgColor', 'textColor',
+          'visible', 'order', 'updatedAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == userId &&
+        data.type is string && data.type in ['text', 'image', 'quote', 'callout', 'divider'] &&
+        data.placement is string && data.placement in ['above', 'below'] &&
+        data.title is string && data.title.size() <= 100 &&
+        data.body is string && data.body.size() <= 1200 &&
+        isValidImageSource(data.imageUrl, 240000) &&
+        data.imageAspect is string && data.imageAspect in ['wide', 'square', 'portrait', 'auto'] &&
+        isValidOptionalActionUrl(data.linkUrl) &&
+        data.align is string && data.align in ['left', 'center'] &&
+        isValidOptionalHexColor(data.bgColor) &&
+        isValidOptionalHexColor(data.textColor) &&
+        data.visible is bool &&
+        data.order is int && data.order >= 0 && data.order <= 1000 &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
     match /users/{userId} {
       allow read, write: if false;
 
@@ -139,10 +222,9 @@ service cloud.firestore {
           isValidUserPageProfile(incoming(), userId) &&
           incoming().ownerId == existing().ownerId &&
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'name',
-            'tagline',
-            'photoUrl',
-            'updatedAt'
+            'name', 'tagline', 'photoUrl', 'bannerUrl', 'backgroundImageUrl',
+            'theme', 'accentColor', 'fontStyle', 'cardStyle', 'avatarShape',
+            'qrFgColor', 'bgDim', 'bgBlur', 'design', 'updatedAt'
           ]);
 
         allow delete: if isOwner(userId) && isValidId(userId) && docId == 'main';
@@ -163,19 +245,34 @@ service cloud.firestore {
           isValidUserSocialChannel(incoming(), userId) &&
           incoming().ownerId == existing().ownerId &&
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'platform',
-            'label',
-            'handle',
-            'url',
-            'qrMode',
-            'qrValue',
-            'qrImageUrl',
-            'visible',
-            'order',
-            'updatedAt'
+            'platform', 'label', 'handle', 'url', 'qrMode',
+            'qrValue', 'qrImageUrl', 'visible', 'order', 'updatedAt'
           ]);
 
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(socialId);
+      }
+
+      match /blocks/{blockId} {
+        allow get: if isValidId(userId) && isValidId(blockId);
+        allow list: if isValidId(userId) && (resource.data.visible == true || isOwner(userId));
+
+        allow create: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(blockId) &&
+          isValidUserPageBlock(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(blockId) &&
+          isValidUserPageBlock(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'type', 'placement', 'title', 'body', 'imageUrl',
+            'imageAspect', 'linkUrl', 'align', 'bgColor', 'textColor',
+            'visible', 'order', 'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(blockId);
       }
     }
   }

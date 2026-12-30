@@ -1,7 +1,19 @@
 import { useRef, useState } from 'react';
 import { ArrowUpRight, Check, Copy, Download, Maximize2, Pencil } from 'lucide-react';
 import { formatDisplayUrl, resolveQrPayload } from '../data/defaultSocials';
-import type { QrPreviewTarget, SocialLinkItem } from '../types/social';
+import {
+  getCardSurfaceStyle,
+  getFontClass,
+  isLightHex,
+  type ThemeTokens,
+} from '../data/themes';
+import type {
+  CardStyle,
+  CustomDesign,
+  FontStyle,
+  QrPreviewTarget,
+  SocialLinkItem,
+} from '../types/social';
 import { downloadQrCardPng } from '../utils/qrDownload';
 import { PlatformIcon } from './PlatformIcon';
 import { QrDisplay } from './QrDisplay';
@@ -9,6 +21,12 @@ import { QrDisplay } from './QrDisplay';
 interface SocialCardProps {
   brandName: string;
   item: SocialLinkItem;
+  theme: ThemeTokens;
+  fontStyle: FontStyle;
+  cardStyle: CardStyle;
+  design: CustomDesign;
+  accentColor: string;
+  qrFgColor: string;
   readOnly?: boolean;
   onExpand: (target: QrPreviewTarget) => void;
   onEdit?: (item: SocialLinkItem) => void;
@@ -17,6 +35,12 @@ interface SocialCardProps {
 export function SocialCard({
   brandName,
   item,
+  theme,
+  fontStyle,
+  cardStyle,
+  design,
+  accentColor,
+  qrFgColor,
   readOnly = false,
   onExpand,
   onEdit,
@@ -29,6 +53,10 @@ export function SocialCard({
   const qrPayload = resolveQrPayload(item);
   const customImageUrl =
     item.qrMode === 'custom_image' && item.qrImageUrl ? item.qrImageUrl : undefined;
+  const fontClass = getFontClass(fontStyle);
+  const surfaceStyle = getCardSurfaceStyle(theme, cardStyle, design);
+  const btnTextOnAccent = isLightHex(accentColor) ? '#09090B' : '#FFFFFF';
+  const qrBgColor = design.qrBgColor || '#FFFFFF';
 
   async function handleCopy() {
     try {
@@ -74,22 +102,37 @@ export function SocialCard({
       qrValue: qrPayload,
       qrImageUrl: customImageUrl,
       platform: item.platform,
+      qrFgColor,
+      qrBgColor,
     });
   }
 
   return (
-    <article className="group flex flex-col rounded-2xl border border-white/[0.08] bg-[#111114] p-5 transition-colors duration-200 hover:border-white/[0.18]">
+    <article
+      className="group flex flex-col p-5 transition-colors duration-200"
+      style={surfaceStyle}
+    >
       {/* Header row */}
       <div className="mb-5 flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-[#18181B] text-[#F4F4F5] transition-colors duration-200 group-hover:border-white/[0.16]">
+          <div
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors duration-200"
+            style={{
+              borderColor: theme.border,
+              backgroundColor: theme.surfaceSoft,
+              color: theme.text,
+            }}
+          >
             <PlatformIcon platform={item.platform} className="h-4 w-4" />
           </div>
           <div className="min-w-0">
-            <h2 className="truncate font-display text-[17px] font-semibold leading-tight tracking-tight text-[#F4F4F5]">
+            <h2
+              className={`truncate ${fontClass} text-[17px] font-semibold leading-tight tracking-tight`}
+              style={{ color: theme.text }}
+            >
               {item.label}
             </h2>
-            <p className="truncate text-[13px] leading-snug text-[#A1A1AA]">
+            <p className="truncate text-[13px] leading-snug" style={{ color: theme.muted }}>
               {item.handle || displayUrl}
             </p>
           </div>
@@ -102,7 +145,8 @@ export function SocialCard({
               onClick={() => onEdit(item)}
               aria-label={`Edit ${item.label} link and QR code`}
               title="Edit link & QR"
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-[#A1A1AA] transition-colors duration-150 hover:bg-white/[0.06] hover:text-[#F4F4F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]"
+              className="flex h-9 w-9 items-center justify-center rounded-lg transition-colors duration-150 hover:opacity-100 opacity-70 focus-visible:outline-none focus-visible:ring-2"
+              style={{ color: theme.text }}
             >
               <Pencil className="h-3.5 w-3.5" />
             </button>
@@ -112,7 +156,8 @@ export function SocialCard({
             onClick={handleExpand}
             aria-label={`Enlarge ${item.label} QR code`}
             title="Enlarge QR code"
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-[#A1A1AA] transition-colors duration-150 hover:bg-white/[0.06] hover:text-[#F4F4F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]"
+            className="flex h-9 w-9 items-center justify-center rounded-lg transition-colors duration-150 hover:opacity-100 opacity-70 focus-visible:outline-none focus-visible:ring-2"
+            style={{ color: theme.text }}
           >
             <Maximize2 className="h-3.5 w-3.5" />
           </button>
@@ -124,7 +169,8 @@ export function SocialCard({
         type="button"
         onClick={handleExpand}
         aria-label={`Open large QR code for ${item.label}`}
-        className="mb-5 flex w-full items-center justify-center rounded-xl bg-white p-5 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:scale-[1.015] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] focus-visible:ring-offset-2 focus-visible:ring-offset-[#111114]"
+        className="mb-5 flex w-full items-center justify-center rounded-xl p-5 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:scale-[1.015] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2"
+        style={{ backgroundColor: qrBgColor, outlineColor: accentColor }}
       >
         <div ref={qrContainerRef} className="flex items-center justify-center">
           <QrDisplay
@@ -132,6 +178,8 @@ export function SocialCard({
             imageUrl={customImageUrl}
             size={180}
             alt={`${item.label} QR code`}
+            fgColor={qrFgColor}
+            bgColor={qrBgColor}
           />
         </div>
       </button>
@@ -142,12 +190,13 @@ export function SocialCard({
           href={item.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="block min-w-0 truncate text-[13px] text-[#A1A1AA] underline-offset-4 transition-colors duration-150 hover:text-[#F4F4F5] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]"
+          className="block min-w-0 truncate text-[13px] underline-offset-4 transition-opacity duration-150 hover:underline focus-visible:outline-none"
+          style={{ color: theme.muted }}
         >
           {displayUrl}
         </a>
         {item.qrMode !== 'auto' && (
-          <span className="shrink-0 text-[11px] text-[#71717A]">
+          <span className="shrink-0 text-[11px]" style={{ color: theme.subtle }}>
             {item.qrMode === 'custom_image' ? 'Custom QR' : 'Custom code'}
           </span>
         )}
@@ -159,7 +208,8 @@ export function SocialCard({
           href={item.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#F4F4F5] px-4 text-[13px] font-semibold text-[#09090B] transition-colors duration-150 hover:bg-[#F59E0B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] focus-visible:ring-offset-2 focus-visible:ring-offset-[#111114]"
+          className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-4 text-[13px] font-semibold transition-opacity duration-150 hover:opacity-90 focus-visible:outline-none"
+          style={{ backgroundColor: accentColor, color: btnTextOnAccent }}
         >
           <span>Open link</span>
           <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
@@ -170,11 +220,12 @@ export function SocialCard({
           onClick={handleCopy}
           aria-label={`Copy ${item.label} link`}
           title={copied ? 'Copied link' : 'Copy link'}
-          className={`inline-flex h-10 min-w-[40px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] ${
-            copied
-              ? 'border-[#F59E0B]/50 bg-[#F59E0B]/10 text-[#FBBF24]'
-              : 'border-white/[0.1] bg-transparent text-[#D4D4D8] hover:border-white/[0.22] hover:text-white'
-          }`}
+          className="inline-flex h-10 min-w-[40px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-opacity duration-150 hover:opacity-100 opacity-85"
+          style={{
+            borderColor: copied ? accentColor : theme.borderStrong,
+            color: copied ? accentColor : theme.text,
+            backgroundColor: 'transparent',
+          }}
         >
           {copied ? (
             <>
@@ -192,7 +243,12 @@ export function SocialCard({
           disabled={downloading}
           aria-label={`Download ${item.label} QR code as PNG`}
           title="Download QR PNG"
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/[0.1] bg-transparent text-[#D4D4D8] transition-colors duration-150 hover:border-white/[0.22] hover:text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]"
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border transition-opacity duration-150 hover:opacity-100 opacity-85 disabled:opacity-40"
+          style={{
+            borderColor: theme.borderStrong,
+            color: theme.text,
+            backgroundColor: 'transparent',
+          }}
         >
           <Download className="h-3.5 w-3.5" />
         </button>

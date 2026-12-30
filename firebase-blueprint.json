@@ -1,145 +1,167 @@
 {
   "entities": {
-    "UserPageProfile": {
-      "title": "UserPageProfile",
-      "description": "A user's personal public brand profile for their Konek socials & QR page. Contains no private PII.",
+    "CustomDesign": {
+      "title": "CustomDesign",
+      "description": "Freeform visual styling choices for a user's Konek page.",
       "type": "object",
       "properties": {
-        "ownerId": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "UID of the user who owns this page."
-        },
-        "name": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 80,
-          "description": "Display name shown on the user's page."
-        },
-        "tagline": {
-          "type": "string",
-          "maxLength": 240,
-          "description": "Short subtitle shown beneath the display name."
-        },
-        "photoUrl": {
-          "type": "string",
-          "maxLength": 180000,
-          "pattern": "^(|https?://.+|data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+)$",
-          "description": "Optional HTTPS image URL or compressed square data URI for the profile picture."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of the last update."
-        }
+        "bgMode": { "type": "string", "enum": ["preset", "solid", "gradient"] },
+        "bgColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "bgGradientFrom": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "bgGradientTo": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "bgGradientAngle": { "type": "integer" },
+        "bgGradientType": { "type": "string", "enum": ["linear", "radial"] },
+        "bgPattern": { "type": "string", "enum": ["none", "dots", "grid", "diagonal", "waves"] },
+        "patternOpacity": { "type": "integer" },
+        "useCustomColors": { "type": "boolean" },
+        "cardBgColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "cardOpacity": { "type": "integer" },
+        "textColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "mutedColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "borderColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "cardRadius": { "type": "integer" },
+        "cardBorderWidth": { "type": "integer" },
+        "cardShadow": { "type": "string", "enum": ["none", "soft", "hard"] },
+        "qrBgColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "headerAlign": { "type": "string", "enum": ["center", "left"] },
+        "gridColumns": { "type": "integer" }
       },
-      "required": ["ownerId", "name", "tagline", "photoUrl", "updatedAt"]
+      "required": [
+        "bgMode",
+        "bgColor",
+        "bgGradientFrom",
+        "bgGradientTo",
+        "bgGradientAngle",
+        "bgGradientType",
+        "bgPattern",
+        "patternOpacity",
+        "useCustomColors",
+        "cardBgColor",
+        "cardOpacity",
+        "textColor",
+        "mutedColor",
+        "borderColor",
+        "cardRadius",
+        "cardBorderWidth",
+        "cardShadow",
+        "qrBgColor",
+        "headerAlign",
+        "gridColumns"
+      ]
+    },
+    "UserPageProfile": {
+      "title": "UserPageProfile",
+      "description": "A user's personal public profile and freeform design settings for their Konek page.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "tagline": { "type": "string", "maxLength": 240 },
+        "photoUrl": { "type": "string", "maxLength": 180000, "pattern": "^(|https?://.+|data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+)$" },
+        "bannerUrl": { "type": "string", "maxLength": 220000, "pattern": "^(|https?://.+|data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+)$" },
+        "backgroundImageUrl": { "type": "string", "maxLength": 220000, "pattern": "^(|https?://.+|data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+)$" },
+        "theme": { "type": "string", "enum": ["obsidian", "midnight", "forest", "espresso", "plum", "sand", "paper"] },
+        "accentColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "fontStyle": { "type": "string", "enum": ["modern", "editorial", "minimal", "condensed", "serif", "handwritten", "mono"] },
+        "cardStyle": { "type": "string", "enum": ["matte", "glass", "outline", "soft"] },
+        "avatarShape": { "type": "string", "enum": ["circle", "rounded", "square"] },
+        "qrFgColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "bgDim": { "type": "integer" },
+        "bgBlur": { "type": "integer" },
+        "design": { "$ref": "#/entities/CustomDesign" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "tagline",
+        "photoUrl",
+        "bannerUrl",
+        "backgroundImageUrl",
+        "theme",
+        "accentColor",
+        "fontStyle",
+        "cardStyle",
+        "avatarShape",
+        "qrFgColor",
+        "bgDim",
+        "bgBlur",
+        "design",
+        "updatedAt"
+      ]
+    },
+    "UserPageBlock": {
+      "title": "UserPageBlock",
+      "description": "A custom aesthetic content block with optional per-block colors.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["text", "image", "quote", "callout", "divider"] },
+        "placement": { "type": "string", "enum": ["above", "below"] },
+        "title": { "type": "string", "maxLength": 100 },
+        "body": { "type": "string", "maxLength": 1200 },
+        "imageUrl": { "type": "string", "maxLength": 240000, "pattern": "^(|https?://.+|data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+)$" },
+        "imageAspect": { "type": "string", "enum": ["wide", "square", "portrait", "auto"] },
+        "linkUrl": { "type": "string", "maxLength": 500, "pattern": "^(|(https?://|mailto:|tel:).+)$" },
+        "align": { "type": "string", "enum": ["left", "center"] },
+        "bgColor": { "type": "string", "pattern": "^(|#[0-9a-fA-F]{6})$" },
+        "textColor": { "type": "string", "pattern": "^(|#[0-9a-fA-F]{6})$" },
+        "visible": { "type": "boolean" },
+        "order": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "type",
+        "placement",
+        "title",
+        "body",
+        "imageUrl",
+        "imageAspect",
+        "linkUrl",
+        "align",
+        "bgColor",
+        "textColor",
+        "visible",
+        "order",
+        "updatedAt"
+      ]
     },
     "UserSocialChannel": {
       "title": "UserSocialChannel",
       "description": "An individual social link and QR code owned by a specific user.",
       "type": "object",
       "properties": {
-        "ownerId": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "UID of the user who owns this social channel."
-        },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "platform": {
           "type": "string",
-          "enum": [
-            "instagram",
-            "facebook",
-            "tiktok",
-            "x",
-            "youtube",
-            "linkedin",
-            "whatsapp",
-            "telegram",
-            "threads",
-            "github",
-            "discord",
-            "spotify",
-            "email",
-            "website"
-          ],
-          "description": "Social platform icon identifier."
+          "enum": ["instagram", "facebook", "tiktok", "x", "youtube", "linkedin", "whatsapp", "telegram", "threads", "github", "discord", "spotify", "email", "website"]
         },
-        "label": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 60,
-          "description": "Display name shown on the card."
-        },
-        "handle": {
-          "type": "string",
-          "maxLength": 80,
-          "description": "Optional handle or short descriptor."
-        },
-        "url": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 500,
-          "pattern": "^(https?://|mailto:|tel:).+$",
-          "description": "Direct clickable destination link."
-        },
-        "qrMode": {
-          "type": "string",
-          "enum": ["auto", "custom_value", "custom_image"],
-          "description": "How the QR code is generated or supplied."
-        },
-        "qrValue": {
-          "type": "string",
-          "maxLength": 500,
-          "description": "Optional custom URL or text encoded in the QR code when qrMode is custom_value."
-        },
-        "qrImageUrl": {
-          "type": "string",
-          "maxLength": 220000,
-          "pattern": "^(|https?://.+|data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+)$",
-          "description": "Optional HTTPS image URL or compressed data URI for an uploaded QR image when qrMode is custom_image."
-        },
-        "visible": {
-          "type": "boolean",
-          "description": "Whether the channel appears on the public page."
-        },
-        "order": {
-          "type": "integer",
-          "description": "Sort position of the channel (0 to 1000)."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of the last update."
-        }
+        "label": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "handle": { "type": "string", "maxLength": 80 },
+        "url": { "type": "string", "minLength": 1, "maxLength": 500, "pattern": "^(https?://|mailto:|tel:).+$" },
+        "qrMode": { "type": "string", "enum": ["auto", "custom_value", "custom_image"] },
+        "qrValue": { "type": "string", "maxLength": 500 },
+        "qrImageUrl": { "type": "string", "maxLength": 220000, "pattern": "^(|https?://.+|data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+)$" },
+        "visible": { "type": "boolean" },
+        "order": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": [
-        "ownerId",
-        "platform",
-        "label",
-        "handle",
-        "url",
-        "qrMode",
-        "qrValue",
-        "qrImageUrl",
-        "visible",
-        "order",
-        "updatedAt"
-      ]
+      "required": ["ownerId", "platform", "label", "handle", "url", "qrMode", "qrValue", "qrImageUrl", "visible", "order", "updatedAt"]
     }
   },
   "firestore": {
     "/users/{userId}/page/{docId}": {
       "schema": { "$ref": "#/entities/UserPageProfile" },
-      "description": "Per-user public profile document (uses docId 'main'). Publicly readable for sharing; writable only by owner."
+      "description": "Per-user public profile and freeform design settings."
     },
     "/users/{userId}/socials/{socialId}": {
       "schema": { "$ref": "#/entities/UserSocialChannel" },
-      "description": "Per-user ordered social links and QR codes. Publicly readable for sharing; writable only by owner."
+      "description": "Per-user ordered social links and QR codes."
+    },
+    "/users/{userId}/blocks/{blockId}": {
+      "schema": { "$ref": "#/entities/UserPageBlock" },
+      "description": "Per-user custom aesthetic blocks with optional custom colors."
     }
   }
 }

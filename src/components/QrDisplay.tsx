@@ -7,9 +7,18 @@ interface QrDisplayProps {
   imageUrl?: string;
   size: number;
   alt: string;
+  fgColor?: string;
+  bgColor?: string;
 }
 
-export function QrDisplay({ value, imageUrl, size, alt }: QrDisplayProps) {
+export function QrDisplay({
+  value,
+  imageUrl,
+  size,
+  alt,
+  fgColor = '#09090B',
+  bgColor = '#FFFFFF',
+}: QrDisplayProps) {
   const [imgFailed, setImgFailed] = useState(false);
 
   useEffect(() => {
@@ -25,8 +34,8 @@ export function QrDisplay({ value, imageUrl, size, alt }: QrDisplayProps) {
         height={size}
         referrerPolicy="no-referrer"
         onError={() => setImgFailed(true)}
-        className="block rounded-md bg-white object-contain"
-        style={{ width: size, height: size }}
+        className="block rounded-md object-contain"
+        style={{ width: size, height: size, backgroundColor: bgColor }}
       />
     );
   }
@@ -48,8 +57,8 @@ export function QrDisplay({ value, imageUrl, size, alt }: QrDisplayProps) {
       value={value || 'https://konek.co'}
       size={size}
       level="M"
-      bgColor="#FFFFFF"
-      fgColor="#09090B"
+      bgColor={bgColor}
+      fgColor={fgColor}
       includeMargin={false}
     />
   );

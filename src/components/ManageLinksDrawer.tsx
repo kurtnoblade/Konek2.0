@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { User } from 'firebase/auth';
 import {
   ArrowDown,
   ArrowUp,
@@ -6,17 +7,21 @@ import {
   Copy,
   Eye,
   EyeOff,
+  Image as ImageIcon,
   Loader2,
   LogIn,
   LogOut,
+  Minus,
   Pencil,
   Plus,
+  Quote,
   RotateCcw,
+  Sparkles,
   Trash2,
+  Type,
   Upload,
   X,
 } from 'lucide-react';
-import type { User } from 'firebase/auth';
 import {
   ACTION_URL_REGEX,
   LIMITS,
@@ -24,53 +29,106 @@ import {
   isValidImageSource,
   normalizeUrl,
 } from '../data/defaultSocials';
-import type { BrandProfile, QrMode, SocialLinkItem, SocialPlatform } from '../types/social';
-import { compressAvatarFile, compressQrImageFile } from '../utils/imageCompress';
+import {
+  ACCENT_SWATCHES,
+  AVATAR_SHAPE_OPTIONS,
+  CARD_SHADOW_OPTIONS,
+  CARD_STYLE_OPTIONS,
+  FONT_STYLE_OPTIONS,
+  PATTERN_OPTIONS,
+  QR_BG_SWATCHES,
+  QR_INK_SWATCHES,
+  THEME_LIST,
+  THEME_PRESETS,
+  getAvatarRadiusClass,
+  isLightHex,
+} from '../data/themes';
+import type {
+  AvatarShape,
+  BgGradientType,
+  BgMode,
+  BgPattern,
+  BlockType,
+  BrandProfile,
+  CardShadow,
+  CardStyle,
+  CustomDesign,
+  FontStyle,
+  HeaderAlign,
+  PageBlockItem,
+  QrMode,
+  SocialLinkItem,
+  SocialPlatform,
+  ThemePresetId,
+} from '../types/social';
+import {
+  compressAvatarFile,
+  compressBackgroundFile,
+  compressBannerFile,
+  compressQrImageFile,
+} from '../utils/imageCompress';
 import { KonekMark, PlatformIcon } from './PlatformIcon';
+
+export type DrawerTab = 'profile' | 'design' | 'blocks' | 'socials';
 
 interface ManageLinksDrawerProps {
   isOpen: boolean;
-  focusSection?: 'profile' | 'channels';
+  initialTab?: DrawerTab;
   user: User | null;
   shareUrl: string;
   profile: BrandProfile;
   socials: SocialLinkItem[];
+  blocks: PageBlockItem[];
   onClose: () => void;
   onSignIn: () => Promise<void>;
   onSignOut: () => Promise<void>;
+  onPreviewProfile: (profile: BrandProfile) => void;
   onSaveProfile: (profile: BrandProfile) => Promise<void>;
   onSaveSocial: (item: SocialLinkItem) => Promise<void>;
   onDeleteSocial: (id: string) => Promise<void>;
   onReorderSocials: (ordered: SocialLinkItem[]) => Promise<void>;
   onEditChannel: (item: SocialLinkItem) => void;
+  onCreateBlock: (type: BlockType) => void;
+  onEditBlock: (block: PageBlockItem) => void;
+  onSaveBlock: (block: PageBlockItem) => Promise<void>;
+  onDeleteBlock: (id: string) => Promise<void>;
+  onReorderBlocks: (ordered: PageBlockItem[]) => Promise<void>;
   onResetDefaults: () => Promise<void>;
 }
 
 export function ManageLinksDrawer({
   isOpen,
-  focusSection = 'profile',
+  initialTab = 'profile',
   user,
   shareUrl,
   profile,
   socials,
+  blocks,
   onClose,
   onSignIn,
   onSignOut,
+  onPreviewProfile,
   onSaveProfile,
   onSaveSocial,
   onDeleteSocial,
   onReorderSocials,
   onEditChannel,
+  onCreateBlock,
+  onEditBlock,
+  onSaveBlock,
+  onDeleteBlock,
+  onReorderBlocks,
   onResetDefaults,
 }: ManageLinksDrawerProps) {
-  const [nameDraft, setNameDraft] = useState(profile.name);
-  const [taglineDraft, setTaglineDraft] = useState(profile.tagline);
-  const [photoDraft, setPhotoDraft] = useState(profile.photoUrl);
+  const [activeTab, setActiveTab] = useState<DrawerTab>(initialTab);
+  const [draft, setDraft] = useState<BrandProfile>(profile);
   const [showPhotoUrlInput, setShowPhotoUrlInput] = useState(false);
-  const [profileSaving, setProfileSaving] = useState(false);
-  const [profileProcessing, setProfileProcessing] = useState(false);
-  const [profileMessage, setProfileMessage] = useState('');
-  const [profileError, setProfileError] = useState('');
+  const [showBannerUrlInput, setShowBannerUrlInput] = useState(false);
+  const [showBgUrlInput, setShowBgUrlInput] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [processingMedia, setProcessingMedia] = useState<'avatar' | 'banner' | 'bg' | 'qr' | null>(null);
+  const [statusMessage, setStatusMessage] = useState('');
+  const [errorMessage, setErrorMessage] = useState('');
 
   const [newPlatform, setNewPlatform] = useState<SocialPlatform>('whatsapp');
   const [newLabel, setNewLabel] = useState('WhatsApp');
@@ -79,8 +137,7 @@ export function ManageLinksDrawer({
   const [newQrMode, setNewQrMode] = useState<QrMode>('auto');
   const [newQrValue, setNewQrValue] = useState('');
   const [newQrImageUrl, setNewQrImageUrl] = useState('');
-  const [adding, setAdding] = useState(false);
-  const [qrProcessing, setQrProcessing] = useState(false);
+  const [addingSocial, setAddingSocial] = useState(false);
   const [formError, setFormError] = useState('');
 
   const [confirmReset, setConfirmReset] = useState(false);
@@ -89,35 +146,32 @@ export function ManageLinksDrawer({
   const [shareCopied, setShareCopied] = useState(false);
 
   const avatarInputRef = useRef<HTMLInputElement>(null);
+  const bannerInputRef = useRef<HTMLInputElement>(null);
+  const bgInputRef = useRef<HTMLInputElement>(null);
   const qrFileInputRef = useRef<HTMLInputElement>(null);
-  const profileSectionRef = useRef<HTMLElement>(null);
-  const channelsSectionRef = useRef<HTMLElement>(null);
+  const savedSnapshotRef = useRef<BrandProfile>(profile);
 
   useEffect(() => {
     if (!isOpen) {
       setConfirmReset(false);
-      setProfileError('');
-      setProfileMessage('');
+      setErrorMessage('');
+      setStatusMessage('');
       setFormError('');
       return;
     }
 
-    setNameDraft(profile.name);
-    setTaglineDraft(profile.tagline);
-    setPhotoDraft(profile.photoUrl);
+    setActiveTab(initialTab);
+    setDraft(profile);
+    savedSnapshotRef.current = profile;
     setShowPhotoUrlInput(Boolean(profile.photoUrl && !profile.photoUrl.startsWith('data:')));
-
-    window.setTimeout(() => {
-      if (focusSection === 'channels') {
-        channelsSectionRef.current?.scrollIntoView({ block: 'start' });
-      } else {
-        profileSectionRef.current?.scrollIntoView({ block: 'start' });
-      }
-    }, 30);
+    setShowBannerUrlInput(Boolean(profile.bannerUrl && !profile.bannerUrl.startsWith('data:')));
+    setShowBgUrlInput(
+      Boolean(profile.backgroundImageUrl && !profile.backgroundImageUrl.startsWith('data:'))
+    );
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
-        onClose();
+        handleCloseDrawer();
       }
     }
 
@@ -128,101 +182,175 @@ export function ManageLinksDrawer({
       document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, focusSection, profile.name, profile.tagline, profile.photoUrl, onClose]);
+  }, [isOpen, initialTab]);
 
   if (!isOpen) return null;
 
+  const isDirty = JSON.stringify(draft) !== JSON.stringify(savedSnapshotRef.current);
   const selectedPreset =
     PLATFORM_PRESETS.find((preset) => preset.id === newPlatform) ?? PLATFORM_PRESETS[0];
 
-  const profileDirty =
-    nameDraft !== profile.name ||
-    taglineDraft !== profile.tagline ||
-    photoDraft !== profile.photoUrl;
+  function updateDraft(patch: Partial<BrandProfile>) {
+    const next = { ...draft, ...patch };
+    setDraft(next);
+    setStatusMessage('');
+    setErrorMessage('');
+    onPreviewProfile(next);
+  }
+
+  function updateDesign(patch: Partial<CustomDesign>) {
+    const next = { ...draft, design: { ...draft.design, ...patch } };
+    setDraft(next);
+    setStatusMessage('');
+    setErrorMessage('');
+    onPreviewProfile(next);
+  }
+
+  function handleCloseDrawer() {
+    if (isDirty) {
+      onPreviewProfile(savedSnapshotRef.current);
+    }
+    onClose();
+  }
+
+  async function persistProfile(next: BrandProfile, successText: string) {
+    setSavingProfile(true);
+    setErrorMessage('');
+    setStatusMessage('');
+    try {
+      await onSaveProfile(next);
+      savedSnapshotRef.current = next;
+      setDraft(next);
+      onPreviewProfile(next);
+      setStatusMessage(successText);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Could not save changes.');
+    } finally {
+      setSavingProfile(false);
+    }
+  }
 
   async function handleAvatarUpload(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
 
-    setProfileProcessing(true);
-    setProfileError('');
-    setProfileMessage('');
+    setProcessingMedia('avatar');
+    setErrorMessage('');
     try {
       const compressed = await compressAvatarFile(file);
-      setPhotoDraft(compressed);
+      const next = { ...draft, photoUrl: compressed };
       setShowPhotoUrlInput(false);
-      setProfileSaving(true);
-      await onSaveProfile({
-        name: nameDraft.trim() || 'Konek',
-        tagline: taglineDraft.trim(),
-        photoUrl: compressed,
-      });
-      setProfileMessage('Profile picture updated.');
+      setDraft(next);
+      onPreviewProfile(next);
+      await persistProfile(next, 'Profile picture saved.');
     } catch (err) {
-      setProfileError(err instanceof Error ? err.message : 'Could not update profile picture.');
+      setErrorMessage(err instanceof Error ? err.message : 'Could not process profile picture.');
     } finally {
-      setProfileProcessing(false);
-      setProfileSaving(false);
+      setProcessingMedia(null);
     }
   }
 
-  async function handleRemovePhoto() {
-    setPhotoDraft('');
-    setProfileError('');
-    setProfileMessage('');
-    setProfileSaving(true);
+  async function handleBannerUpload(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    setProcessingMedia('banner');
+    setErrorMessage('');
     try {
-      await onSaveProfile({
-        name: nameDraft.trim() || 'Konek',
-        tagline: taglineDraft.trim(),
-        photoUrl: '',
-      });
-      setProfileMessage('Profile picture removed.');
+      const compressed = await compressBannerFile(file);
+      const next = { ...draft, bannerUrl: compressed };
+      setShowBannerUrlInput(false);
+      setDraft(next);
+      onPreviewProfile(next);
+      await persistProfile(next, 'Cover banner saved.');
     } catch (err) {
-      setProfileError(err instanceof Error ? err.message : 'Could not remove photo.');
+      setErrorMessage(err instanceof Error ? err.message : 'Could not process cover banner.');
     } finally {
-      setProfileSaving(false);
+      setProcessingMedia(null);
     }
   }
 
-  async function handleProfileSubmit(event: React.FormEvent) {
-    event.preventDefault();
-    if (profileSaving) return;
+  async function handleBgUpload(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
 
-    const cleanName = nameDraft.trim().slice(0, LIMITS.NAME_MAX);
+    setProcessingMedia('bg');
+    setErrorMessage('');
+    try {
+      const compressed = await compressBackgroundFile(file);
+      const next = { ...draft, backgroundImageUrl: compressed };
+      setShowBgUrlInput(false);
+      setDraft(next);
+      onPreviewProfile(next);
+      await persistProfile(next, 'Background image saved.');
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Could not process background image.');
+    } finally {
+      setProcessingMedia(null);
+    }
+  }
+
+  async function handleSaveDraftClick() {
+    const cleanName = draft.name.trim().slice(0, LIMITS.NAME_MAX);
     if (!cleanName) {
-      setProfileError('Business name is required.');
+      setErrorMessage('Display name is required.');
       return;
     }
-    if (!isValidImageSource(photoDraft, LIMITS.PHOTO_URL_MAX)) {
-      setProfileError('Profile photo must be an uploaded image or HTTPS image URL.');
+    if (!isValidImageSource(draft.photoUrl, LIMITS.PHOTO_URL_MAX)) {
+      setErrorMessage('Profile photo must be an uploaded image or HTTPS URL.');
       return;
     }
+    if (!isValidImageSource(draft.bannerUrl, LIMITS.BANNER_URL_MAX)) {
+      setErrorMessage('Cover banner must be an uploaded image or HTTPS URL.');
+      return;
+    }
+    if (!isValidImageSource(draft.backgroundImageUrl, LIMITS.BG_IMAGE_URL_MAX)) {
+      setErrorMessage('Background image must be an uploaded image or HTTPS URL.');
+      return;
+    }
+    await persistProfile({ ...draft, name: cleanName }, 'Saved to your page.');
+  }
 
-    setProfileSaving(true);
-    setProfileError('');
-    setProfileMessage('');
-    try {
-      await onSaveProfile({
-        name: cleanName,
-        tagline: taglineDraft.trim().slice(0, LIMITS.TAGLINE_MAX),
-        photoUrl: photoDraft.trim(),
-      });
-      setProfileMessage('Saved to your page.');
-    } catch (err) {
-      setProfileError(err instanceof Error ? err.message : 'Could not save profile.');
-    } finally {
-      setProfileSaving(false);
+  function handleSelectThemePreset(presetId: ThemePresetId) {
+    const preset = THEME_LIST.find((t) => t.id === presetId);
+    if (!preset) return;
+    updateDraft({
+      theme: presetId,
+      accentColor: preset.defaultAccent,
+      design: {
+        ...draft.design,
+        bgMode: 'preset',
+        useCustomColors: false,
+      },
+    });
+  }
+
+  function handleToggleCustomColors(enabled: boolean) {
+    if (!enabled) {
+      updateDesign({ useCustomColors: false });
+      return;
     }
+    const preset = THEME_PRESETS[draft.theme] ?? THEME_PRESETS.obsidian;
+    updateDesign({
+      useCustomColors: true,
+      cardBgColor: draft.design.useCustomColors ? draft.design.cardBgColor : preset.surface,
+      textColor: draft.design.useCustomColors ? draft.design.textColor : preset.text,
+      mutedColor: draft.design.useCustomColors ? draft.design.mutedColor : preset.muted,
+      borderColor: draft.design.useCustomColors
+        ? draft.design.borderColor
+        : preset.isLight
+          ? '#D6D3D1'
+          : '#2E2E35',
+    });
   }
 
   function handlePlatformChange(platform: SocialPlatform) {
     setNewPlatform(platform);
     const preset = PLATFORM_PRESETS.find((p) => p.id === platform);
-    if (preset) {
-      setNewLabel(preset.label);
-    }
+    if (preset) setNewLabel(preset.label);
     setFormError('');
   }
 
@@ -231,7 +359,7 @@ export function ManageLinksDrawer({
     event.target.value = '';
     if (!file) return;
 
-    setQrProcessing(true);
+    setProcessingMedia('qr');
     setFormError('');
     try {
       const compressed = await compressQrImageFile(file);
@@ -240,13 +368,13 @@ export function ManageLinksDrawer({
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Could not process QR image.');
     } finally {
-      setQrProcessing(false);
+      setProcessingMedia(null);
     }
   }
 
   async function handleAddSocial(event: React.FormEvent) {
     event.preventDefault();
-    if (adding) return;
+    if (addingSocial) return;
 
     const normalized = normalizeUrl(newUrl);
     if (!normalized || !ACTION_URL_REGEX.test(normalized) || normalized.length > LIMITS.URL_MAX) {
@@ -282,7 +410,7 @@ export function ManageLinksDrawer({
       order: socials.length,
     };
 
-    setAdding(true);
+    setAddingSocial(true);
     setFormError('');
     try {
       await onSaveSocial(item);
@@ -294,19 +422,11 @@ export function ManageLinksDrawer({
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Could not add channel.');
     } finally {
-      setAdding(false);
+      setAddingSocial(false);
     }
   }
 
-  async function toggleVisibility(item: SocialLinkItem) {
-    try {
-      await onSaveSocial({ ...item, visible: !item.visible });
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Could not update visibility.');
-    }
-  }
-
-  async function moveItem(index: number, direction: -1 | 1) {
+  async function moveSocial(index: number, direction: -1 | 1) {
     const nextIndex = index + direction;
     if (nextIndex < 0 || nextIndex >= socials.length) return;
     const copy = [...socials];
@@ -315,19 +435,13 @@ export function ManageLinksDrawer({
     await onReorderSocials(copy);
   }
 
-  async function handleResetClick() {
-    if (resetting) return;
-    if (!confirmReset) {
-      setConfirmReset(true);
-      return;
-    }
-    setResetting(true);
-    try {
-      await onResetDefaults();
-      setConfirmReset(false);
-    } finally {
-      setResetting(false);
-    }
+  async function moveBlock(index: number, direction: -1 | 1) {
+    const nextIndex = index + direction;
+    if (nextIndex < 0 || nextIndex >= blocks.length) return;
+    const copy = [...blocks];
+    const [moved] = copy.splice(index, 1);
+    copy.splice(nextIndex, 0, moved);
+    await onReorderBlocks(copy);
   }
 
   async function handleCopyShareLink() {
@@ -351,26 +465,32 @@ export function ManageLinksDrawer({
   async function handleAuthSignIn() {
     if (authBusy) return;
     setAuthBusy(true);
-    setProfileError('');
+    setErrorMessage('');
     try {
       await onSignIn();
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Sign-in was cancelled.';
       if (!message.includes('popup-closed-by-user')) {
-        setProfileError(message);
+        setErrorMessage(message);
       }
     } finally {
       setAuthBusy(false);
     }
   }
 
-  async function handleAuthSignOut() {
-    if (authBusy) return;
-    setAuthBusy(true);
+  async function handleResetClick() {
+    if (resetting) return;
+    if (!confirmReset) {
+      setConfirmReset(true);
+      return;
+    }
+    setResetting(true);
     try {
-      await onSignOut();
+      await onResetDefaults();
+      setConfirmReset(false);
+      onClose();
     } finally {
-      setAuthBusy(false);
+      setResetting(false);
     }
   }
 
@@ -379,388 +499,1198 @@ export function ManageLinksDrawer({
       role="dialog"
       aria-modal="true"
       aria-labelledby="manage-drawer-title"
-      className="fixed inset-0 z-50 flex justify-end bg-black/75 backdrop-blur-sm"
-      onClick={onClose}
+      className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-[2px]"
+      onClick={handleCloseDrawer}
     >
       <div
-        className="flex h-full w-full max-w-lg flex-col border-l border-white/[0.1] bg-[#0E0E11]"
+        className="flex h-full w-full max-w-lg flex-col border-l border-white/[0.1] bg-[#0E0E11] text-[#F4F4F5]"
         onClick={(event) => event.stopPropagation()}
       >
-        {/* Drawer header */}
+        {/* Header */}
         <div className="flex items-center justify-between border-b border-white/[0.08] px-6 py-4">
           <div>
             <h2
               id="manage-drawer-title"
-              className="font-display text-lg font-semibold tracking-tight text-[#F4F4F5]"
+              className="font-display text-lg font-semibold tracking-tight"
             >
-              Edit your page
+              Customize page
             </h2>
             <p className="text-xs text-[#A1A1AA]">
               {user
-                ? 'Private to your account — never affects anyone else.'
-                : 'Saved privately in this browser — never affects anyone else.'}
+                ? 'Private to your account — changes only affect your page.'
+                : 'Saved privately in this browser — never affects others.'}
             </p>
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleCloseDrawer}
             aria-label="Close editor"
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-[#A1A1AA] transition-colors hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]"
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-[#A1A1AA] transition-colors hover:bg-white/[0.06] hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Scrollable body */}
-        <div className="flex-1 space-y-8 overflow-y-auto px-6 py-6">
-          {/* Personal account / share link box */}
-          <section className="rounded-xl border border-white/[0.08] bg-[#141418] p-4">
-            {user ? (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-[#F4F4F5]">
-                      {user.displayName || 'Signed in'}
-                    </p>
-                    <p className="truncate text-xs text-[#A1A1AA]">
-                      {user.email || 'Synced to your account'}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleAuthSignOut}
-                    disabled={authBusy}
-                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.1] px-2.5 text-xs font-medium text-[#D4D4D8] transition-colors hover:border-white/[0.24] hover:text-white disabled:opacity-50"
-                  >
-                    <LogOut className="h-3.5 w-3.5" />
-                    <span>Sign out</span>
-                  </button>
-                </div>
-
+        {/* Account bar */}
+        <div className="border-b border-white/[0.08] bg-[#141418] px-6 py-3">
+          {user ? (
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="truncate text-xs font-medium text-[#F4F4F5]">
+                  {user.displayName || user.email || 'Signed in'}
+                </p>
+                <p className="truncate text-[11px] text-[#A1A1AA]">
+                  {user.email}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
                 {shareUrl && (
                   <button
                     type="button"
                     onClick={handleCopyShareLink}
-                    className={`inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border text-xs font-medium transition-colors ${
+                    className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors ${
                       shareCopied
                         ? 'border-[#F59E0B]/50 bg-[#F59E0B]/10 text-[#FBBF24]'
-                        : 'border-white/[0.12] bg-[#09090B] text-[#F4F4F5] hover:border-white/[0.26]'
+                        : 'border-white/[0.12] text-[#E4E4E7] hover:border-white/[0.24]'
                     }`}
                   >
-                    {shareCopied ? (
-                      <>
-                        <Check className="h-3.5 w-3.5" />
-                        <span>Share link copied</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-3.5 w-3.5" />
-                        <span>Copy your personal share link</span>
-                      </>
-                    )}
+                    {shareCopied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                    <span>{shareCopied ? 'Copied' : 'Share'}</span>
                   </button>
                 )}
-              </div>
-            ) : (
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-xs leading-relaxed text-[#A1A1AA]">
-                  Sign in with Google to save your page across devices and get a
-                  shareable link only you can edit.
-                </p>
                 <button
                   type="button"
-                  onClick={handleAuthSignIn}
-                  disabled={authBusy}
-                  className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#F4F4F5] px-3.5 text-xs font-semibold text-[#09090B] transition-colors hover:bg-[#F59E0B] disabled:opacity-50"
+                  onClick={onSignOut}
+                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/[0.1] px-2.5 text-xs font-medium text-[#A1A1AA] hover:text-white"
                 >
-                  {authBusy ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <LogIn className="h-3.5 w-3.5" />
-                  )}
-                  <span>Sign in</span>
+                  <LogOut className="h-3 w-3" />
+                  <span>Out</span>
                 </button>
               </div>
-            )}
-          </section>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-xs text-[#A1A1AA]">
+                Sign in to save online & get a shareable link.
+              </p>
+              <button
+                type="button"
+                onClick={handleAuthSignIn}
+                disabled={authBusy}
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#F4F4F5] px-3 text-xs font-semibold text-[#09090B] hover:bg-[#F59E0B] disabled:opacity-50"
+              >
+                {authBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : <LogIn className="h-3 w-3" />}
+                <span>Sign in</span>
+              </button>
+            </div>
+          )}
+        </div>
 
-          {/* Profile picture & brand details */}
-          <section ref={profileSectionRef} className="space-y-4">
-            <h3 className="text-sm font-semibold text-[#F4F4F5]">Profile</h3>
+        {/* Tab bar */}
+        <div className="border-b border-white/[0.08] px-6 py-2.5">
+          <div className="grid grid-cols-4 gap-1 rounded-lg border border-white/[0.08] bg-[#09090B] p-1">
+            {(
+              [
+                { id: 'profile', label: 'Profile' },
+                { id: 'design', label: 'Design' },
+                { id: 'blocks', label: 'Blocks' },
+                { id: 'socials', label: 'Socials' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  setStatusMessage('');
+                  setErrorMessage('');
+                }}
+                className={`h-8 whitespace-nowrap rounded-md text-xs font-medium transition-colors ${
+                  activeTab === tab.id
+                    ? 'bg-white/[0.14] text-[#F4F4F5]'
+                    : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
 
-            <div className="flex items-center gap-4">
-              <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-full border border-white/[0.14] bg-[#18181B]">
-                {photoDraft ? (
-                  <img
-                    src={photoDraft}
-                    alt={`${nameDraft || 'Konek'} profile`}
-                    referrerPolicy="no-referrer"
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center text-[#F59E0B]">
-                    <KonekMark className="h-7 w-7" />
-                  </div>
-                )}
-              </div>
-
-              <div className="min-w-0 flex-1 space-y-2">
-                <input
-                  ref={avatarInputRef}
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  onChange={handleAvatarUpload}
-                  className="hidden"
-                />
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => avatarInputRef.current?.click()}
-                    disabled={profileProcessing || profileSaving}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/[0.14] bg-white/[0.04] px-3 text-xs font-medium text-[#F4F4F5] transition-colors hover:border-white/[0.26] hover:bg-white/[0.08] disabled:opacity-50"
+        {/* Scrollable tab body */}
+        <div className="flex-1 overflow-y-auto px-6 py-6">
+          {/* TAB 1: PROFILE */}
+          {activeTab === 'profile' && (
+            <div className="space-y-6">
+              {/* Avatar */}
+              <div className="space-y-3">
+                <span className="text-xs font-semibold text-[#F4F4F5]">Profile picture</span>
+                <div className="flex items-center gap-4">
+                  <div
+                    className={`relative h-16 w-16 shrink-0 overflow-hidden border border-white/[0.14] bg-[#18181B] ${getAvatarRadiusClass(draft.avatarShape)}`}
                   >
-                    {profileProcessing ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    {draft.photoUrl ? (
+                      <img
+                        src={draft.photoUrl}
+                        alt="Avatar preview"
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover"
+                      />
                     ) : (
-                      <Upload className="h-3.5 w-3.5" />
+                      <div
+                        className="flex h-full w-full items-center justify-center"
+                        style={{ color: draft.accentColor }}
+                      >
+                        <KonekMark className="h-7 w-7" />
+                      </div>
                     )}
-                    <span>{photoDraft ? 'Change photo' : 'Upload photo'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setShowPhotoUrlInput((prev) => !prev)}
-                    className="h-9 rounded-lg px-2.5 text-xs font-medium text-[#A1A1AA] transition-colors hover:text-white"
-                  >
-                    Use URL
-                  </button>
-
-                  {photoDraft && (
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      ref={avatarInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      onChange={handleAvatarUpload}
+                      className="hidden"
+                    />
                     <button
                       type="button"
-                      onClick={handleRemovePhoto}
-                      disabled={profileSaving}
-                      className="h-9 rounded-lg px-2.5 text-xs font-medium text-[#A1A1AA] transition-colors hover:text-[#F87171]"
+                      onClick={() => avatarInputRef.current?.click()}
+                      disabled={processingMedia === 'avatar' || savingProfile}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/[0.14] bg-white/[0.04] px-3 text-xs font-medium text-[#F4F4F5] hover:border-white/[0.26] disabled:opacity-50"
+                    >
+                      {processingMedia === 'avatar' ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="h-3.5 w-3.5" />
+                      )}
+                      <span>{draft.photoUrl ? 'Change' : 'Upload'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowPhotoUrlInput((prev) => !prev)}
+                      className="h-9 px-2 text-xs text-[#A1A1AA] hover:text-white"
+                    >
+                      URL
+                    </button>
+                    {draft.photoUrl && (
+                      <button
+                        type="button"
+                        onClick={() => void persistProfile({ ...draft, photoUrl: '' }, 'Photo removed.')}
+                        className="h-9 px-2 text-xs text-[#A1A1AA] hover:text-[#F87171]"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {showPhotoUrlInput && (
+                  <input
+                    type="text"
+                    value={draft.photoUrl.startsWith('data:') ? '' : draft.photoUrl}
+                    onChange={(event) => updateDraft({ photoUrl: event.target.value })}
+                    placeholder="https://example.com/photo.jpg"
+                    className="h-10 w-full rounded-lg border border-white/[0.1] bg-[#16161A] px-3 text-sm text-[#F4F4F5] placeholder:text-[#71717A] focus:border-[#F59E0B] focus:outline-none"
+                  />
+                )}
+
+                <div className="flex items-center justify-between pt-1">
+                  <span className="text-xs text-[#A1A1AA]">Frame shape</span>
+                  <div className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#09090B] p-1">
+                    {AVATAR_SHAPE_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => updateDraft({ avatarShape: opt.id as AvatarShape })}
+                        className={`h-7 rounded-md px-2.5 text-xs font-medium transition-colors ${
+                          draft.avatarShape === opt.id
+                            ? 'bg-white/[0.14] text-white'
+                            : 'text-[#A1A1AA] hover:text-white'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <hr className="border-white/[0.08]" />
+
+              {/* Cover banner */}
+              <div className="space-y-3">
+                <span className="text-xs font-semibold text-[#F4F4F5]">Cover banner</span>
+                {draft.bannerUrl && (
+                  <div className="overflow-hidden rounded-xl border border-white/[0.1]">
+                    <img
+                      src={draft.bannerUrl}
+                      alt="Cover banner preview"
+                      referrerPolicy="no-referrer"
+                      className="h-24 w-full object-cover"
+                    />
+                  </div>
+                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    ref={bannerInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={handleBannerUpload}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => bannerInputRef.current?.click()}
+                    disabled={processingMedia === 'banner' || savingProfile}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/[0.14] bg-white/[0.04] px-3 text-xs font-medium text-[#F4F4F5] hover:border-white/[0.26] disabled:opacity-50"
+                  >
+                    {processingMedia === 'banner' ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <ImageIcon className="h-3.5 w-3.5" />
+                    )}
+                    <span>{draft.bannerUrl ? 'Change banner' : 'Upload banner'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowBannerUrlInput((prev) => !prev)}
+                    className="h-9 px-2 text-xs text-[#A1A1AA] hover:text-white"
+                  >
+                    URL
+                  </button>
+                  {draft.bannerUrl && (
+                    <button
+                      type="button"
+                      onClick={() => void persistProfile({ ...draft, bannerUrl: '' }, 'Banner removed.')}
+                      className="h-9 px-2 text-xs text-[#A1A1AA] hover:text-[#F87171]"
                     >
                       Remove
                     </button>
                   )}
                 </div>
+                {showBannerUrlInput && (
+                  <input
+                    type="text"
+                    value={draft.bannerUrl.startsWith('data:') ? '' : draft.bannerUrl}
+                    onChange={(event) => updateDraft({ bannerUrl: event.target.value })}
+                    placeholder="https://example.com/banner.jpg"
+                    className="h-10 w-full rounded-lg border border-white/[0.1] bg-[#16161A] px-3 text-sm text-[#F4F4F5] placeholder:text-[#71717A] focus:border-[#F59E0B] focus:outline-none"
+                  />
+                )}
+              </div>
+
+              <hr className="border-white/[0.08]" />
+
+              {/* Name & bio */}
+              <div className="space-y-3">
+                <div>
+                  <label htmlFor="profile-name" className="mb-1.5 block text-xs font-medium text-[#A1A1AA]">
+                    Display name
+                  </label>
+                  <input
+                    id="profile-name"
+                    type="text"
+                    maxLength={LIMITS.NAME_MAX}
+                    value={draft.name}
+                    onChange={(event) => updateDraft({ name: event.target.value })}
+                    placeholder="Konek"
+                    className="h-10 w-full rounded-lg border border-white/[0.1] bg-[#16161A] px-3 text-sm text-[#F4F4F5] focus:border-[#F59E0B] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="profile-tagline" className="mb-1.5 block text-xs font-medium text-[#A1A1AA]">
+                    Bio / short line
+                  </label>
+                  <textarea
+                    id="profile-tagline"
+                    rows={3}
+                    maxLength={LIMITS.TAGLINE_MAX}
+                    value={draft.tagline}
+                    onChange={(event) => updateDraft({ tagline: event.target.value })}
+                    placeholder="Write anything about yourself or your business..."
+                    className="w-full resize-none rounded-lg border border-white/[0.1] bg-[#16161A] p-3 text-sm text-[#F4F4F5] placeholder:text-[#71717A] focus:border-[#F59E0B] focus:outline-none"
+                  />
+                </div>
               </div>
             </div>
+          )}
 
-            {showPhotoUrlInput && (
-              <div>
-                <label
-                  htmlFor="profile-photo-url"
-                  className="mb-1.5 block text-xs font-medium text-[#A1A1AA]"
-                >
-                  Profile picture URL
-                </label>
-                <input
-                  id="profile-photo-url"
-                  type="text"
-                  value={photoDraft.startsWith('data:') ? '' : photoDraft}
-                  onChange={(event) => {
-                    setPhotoDraft(event.target.value);
-                    setProfileError('');
-                    setProfileMessage('');
-                  }}
-                  placeholder="https://example.com/photo.jpg"
-                  className="h-10 w-full rounded-lg border border-white/[0.1] bg-[#16161A] px-3 text-sm text-[#F4F4F5] placeholder:text-[#71717A] focus:border-[#F59E0B] focus:outline-none"
-                />
-              </div>
-            )}
-
-            <form onSubmit={handleProfileSubmit} className="space-y-3">
-              <div>
-                <label
-                  htmlFor="profile-name"
-                  className="mb-1.5 block text-xs font-medium text-[#A1A1AA]"
-                >
-                  Business name
-                </label>
-                <input
-                  id="profile-name"
-                  type="text"
-                  maxLength={LIMITS.NAME_MAX}
-                  value={nameDraft}
-                  onChange={(event) => {
-                    setNameDraft(event.target.value);
-                    setProfileMessage('');
-                  }}
-                  placeholder="Konek"
-                  className="h-10 w-full rounded-lg border border-white/[0.1] bg-[#16161A] px-3 text-sm text-[#F4F4F5] placeholder:text-[#71717A] focus:border-[#F59E0B] focus:outline-none"
-                />
-              </div>
-              <div>
-                <label
-                  htmlFor="profile-tagline"
-                  className="mb-1.5 block text-xs font-medium text-[#A1A1AA]"
-                >
-                  Short line
-                </label>
-                <input
-                  id="profile-tagline"
-                  type="text"
-                  maxLength={LIMITS.TAGLINE_MAX}
-                  value={taglineDraft}
-                  onChange={(event) => {
-                    setTaglineDraft(event.target.value);
-                    setProfileMessage('');
-                  }}
-                  placeholder="Scan a code or tap any link to connect with us."
-                  className="h-10 w-full rounded-lg border border-white/[0.1] bg-[#16161A] px-3 text-sm text-[#F4F4F5] placeholder:text-[#71717A] focus:border-[#F59E0B] focus:outline-none"
-                />
+          {/* TAB 2: DESIGN */}
+          {activeTab === 'design' && (
+            <div className="space-y-6">
+              {/* Theme Presets */}
+              <div className="space-y-3">
+                <span className="text-xs font-semibold text-[#F4F4F5]">Starter theme</span>
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                  {THEME_LIST.map((preset) => {
+                    const selected =
+                      draft.theme === preset.id &&
+                      draft.design.bgMode === 'preset' &&
+                      !draft.design.useCustomColors;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => handleSelectThemePreset(preset.id)}
+                        className={`flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition-colors ${
+                          selected
+                            ? 'border-[#F59E0B] bg-white/[0.06]'
+                            : 'border-white/[0.08] bg-[#141418] hover:border-white/[0.22]'
+                        }`}
+                      >
+                        <span
+                          className="h-7 w-7 shrink-0 rounded-lg border border-white/15"
+                          style={{
+                            background: `linear-gradient(135deg, ${preset.canvas} 55%, ${preset.defaultAccent} 100%)`,
+                          }}
+                        />
+                        <span className="truncate text-xs font-medium text-[#F4F4F5]">
+                          {preset.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
-              {profileError && (
-                <p className="text-xs text-[#F87171]">{profileError}</p>
-              )}
-              {profileMessage && (
-                <p className="text-xs text-[#FBBF24]">{profileMessage}</p>
-              )}
-
-              <button
-                type="submit"
-                disabled={profileSaving || (!profileDirty && !profileError)}
-                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#F4F4F5] px-4 text-xs font-semibold text-[#09090B] transition-colors hover:bg-[#F59E0B] disabled:opacity-40"
-              >
-                {profileSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                <span>{profileSaving ? 'Saving...' : 'Save profile'}</span>
-              </button>
-            </form>
-          </section>
-
-          <hr className="border-white/[0.08]" />
-
-          {/* Existing social channels */}
-          <section ref={channelsSectionRef} className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-[#F4F4F5]">
-                Your socials
-              </h3>
-              <span className="text-xs tabular-nums text-[#A1A1AA]">
-                {socials.length} total
-              </span>
-            </div>
-
-            {socials.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-white/[0.12] px-4 py-6 text-center text-sm text-[#A1A1AA]">
-                No channels yet. Add your first link below.
-              </p>
-            ) : (
+              {/* Accent Color */}
               <div className="space-y-2.5">
-                {socials.map((item, index) => (
-                  <div
-                    key={item.id}
-                    className={`flex items-center justify-between gap-2 rounded-xl border p-3.5 transition-colors ${
-                      item.visible
-                        ? 'border-white/[0.09] bg-[#141418]'
-                        : 'border-white/[0.05] bg-[#111114] opacity-65'
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-[#F4F4F5]">Accent color</span>
+                  <span className="text-[11px] tabular-nums text-[#A1A1AA]">{draft.accentColor}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {ACCENT_SWATCHES.map((hex) => (
+                    <button
+                      key={hex}
+                      type="button"
+                      onClick={() => updateDraft({ accentColor: hex })}
+                      aria-label={`Select accent color ${hex}`}
+                      className={`h-8 w-8 rounded-full border-2 transition-transform hover:scale-110 ${
+                        draft.accentColor.toLowerCase() === hex.toLowerCase()
+                          ? 'border-white scale-105'
+                          : 'border-transparent'
+                      }`}
+                      style={{ backgroundColor: hex }}
+                    />
+                  ))}
+                  <label
+                    title="Pick custom accent color"
+                    className="flex h-8 w-8 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-white/25 bg-[#18181B]"
+                  >
+                    <input
+                      type="color"
+                      value={draft.accentColor}
+                      onChange={(event) => updateDraft({ accentColor: event.target.value })}
+                      className="h-10 w-10 cursor-pointer border-0 bg-transparent p-0"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <hr className="border-white/[0.08]" />
+
+              {/* Custom Background (Preset / Solid / Gradient + Pattern) */}
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <span className="text-xs font-semibold text-[#F4F4F5]">Background style</span>
+                  <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-white/[0.08] bg-[#09090B] p-1">
+                    {(
+                      [
+                        { id: 'preset', label: 'Theme' },
+                        { id: 'solid', label: 'Solid color' },
+                        { id: 'gradient', label: 'Gradient' },
+                      ] as Array<{ id: BgMode; label: string }>
+                    ).map((mode) => (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        onClick={() => updateDesign({ bgMode: mode.id })}
+                        className={`h-8 rounded-lg text-xs font-medium transition-colors ${
+                          draft.design.bgMode === mode.id
+                            ? 'bg-white/[0.14] text-white'
+                            : 'text-[#A1A1AA] hover:text-white'
+                        }`}
+                      >
+                        {mode.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {draft.design.bgMode === 'solid' && (
+                  <div className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-[#141418] p-3">
+                    <span className="text-xs text-[#D4D4D8]">Page background color</span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] tabular-nums text-[#A1A1AA]">
+                        {draft.design.bgColor}
+                      </span>
+                      <label className="flex h-8 w-8 cursor-pointer items-center justify-center overflow-hidden rounded-lg border border-white/25 bg-[#18181B]">
+                        <input
+                          type="color"
+                          value={draft.design.bgColor}
+                          onChange={(event) => updateDesign({ bgColor: event.target.value })}
+                          aria-label="Page background color"
+                          className="h-10 w-10 cursor-pointer border-0 bg-transparent p-0"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                )}
+
+                {draft.design.bgMode === 'gradient' && (
+                  <div className="space-y-3 rounded-xl border border-white/[0.08] bg-[#141418] p-3.5">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs text-[#A1A1AA]">Start</span>
+                        <label className="flex h-8 w-10 cursor-pointer items-center justify-center overflow-hidden rounded-lg border border-white/20">
+                          <input
+                            type="color"
+                            value={draft.design.bgGradientFrom}
+                            onChange={(event) =>
+                              updateDesign({ bgGradientFrom: event.target.value })
+                            }
+                            aria-label="Gradient start color"
+                            className="h-10 w-12 cursor-pointer border-0 bg-transparent p-0"
+                          />
+                        </label>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs text-[#A1A1AA]">End</span>
+                        <label className="flex h-8 w-10 cursor-pointer items-center justify-center overflow-hidden rounded-lg border border-white/20">
+                          <input
+                            type="color"
+                            value={draft.design.bgGradientTo}
+                            onChange={(event) =>
+                              updateDesign({ bgGradientTo: event.target.value })
+                            }
+                            aria-label="Gradient end color"
+                            className="h-10 w-12 cursor-pointer border-0 bg-transparent p-0"
+                          />
+                        </label>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      <div className="grid grid-cols-2 gap-1 rounded-lg border border-white/[0.08] bg-[#09090B] p-1">
+                        {(['linear', 'radial'] as BgGradientType[]).map((type) => (
+                          <button
+                            key={type}
+                            type="button"
+                            onClick={() => updateDesign({ bgGradientType: type })}
+                            className={`h-7 rounded-md px-2.5 text-[11px] font-medium capitalize transition-colors ${
+                              draft.design.bgGradientType === type
+                                ? 'bg-white/[0.14] text-white'
+                                : 'text-[#A1A1AA] hover:text-white'
+                            }`}
+                          >
+                            {type}
+                          </button>
+                        ))}
+                      </div>
+                      {draft.design.bgGradientType === 'linear' && (
+                        <div className="flex-1">
+                          <div className="mb-1 flex justify-between text-[11px] text-[#A1A1AA]">
+                            <span>Angle</span>
+                            <span className="tabular-nums">{draft.design.bgGradientAngle}°</span>
+                          </div>
+                          <input
+                            type="range"
+                            min={0}
+                            max={360}
+                            value={draft.design.bgGradientAngle}
+                            onChange={(event) =>
+                              updateDesign({ bgGradientAngle: Number(event.target.value) })
+                            }
+                            className="w-full accent-[#F59E0B]"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Pattern overlay */}
+                <div className="space-y-2">
+                  <span className="text-xs font-medium text-[#A1A1AA]">Pattern overlay</span>
+                  <div className="grid grid-cols-5 gap-1 rounded-xl border border-white/[0.08] bg-[#09090B] p-1">
+                    {PATTERN_OPTIONS.map((pat) => (
+                      <button
+                        key={pat.id}
+                        type="button"
+                        onClick={() => updateDesign({ bgPattern: pat.id as BgPattern })}
+                        className={`h-8 rounded-lg text-[11px] font-medium transition-colors ${
+                          draft.design.bgPattern === pat.id
+                            ? 'bg-white/[0.14] text-white'
+                            : 'text-[#A1A1AA] hover:text-white'
+                        }`}
+                      >
+                        {pat.label}
+                      </button>
+                    ))}
+                  </div>
+                  {draft.design.bgPattern !== 'none' && (
+                    <div className="pt-1">
+                      <div className="mb-1 flex justify-between text-xs text-[#A1A1AA]">
+                        <span>Pattern intensity</span>
+                        <span className="tabular-nums">{draft.design.patternOpacity}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={60}
+                        value={draft.design.patternOpacity}
+                        onChange={(event) =>
+                          updateDesign({ patternOpacity: Number(event.target.value) })
+                        }
+                        className="w-full accent-[#F59E0B]"
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <hr className="border-white/[0.08]" />
+
+              {/* Custom Palette Override */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <span className="block text-xs font-semibold text-[#F4F4F5]">
+                      Custom card & text colors
+                    </span>
+                    <span className="block text-[11px] text-[#A1A1AA]">
+                      Pick your own exact palette
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={draft.design.useCustomColors}
+                    onClick={() => handleToggleCustomColors(!draft.design.useCustomColors)}
+                    className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+                      draft.design.useCustomColors ? 'bg-[#F59E0B]' : 'bg-white/[0.14]'
                     }`}
                   >
+                    <span
+                      className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-transform ${
+                        draft.design.useCustomColors ? 'left-[22px]' : 'left-0.5'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {draft.design.useCustomColors && (
+                  <div className="grid grid-cols-2 gap-3 rounded-xl border border-white/[0.08] bg-[#141418] p-3.5">
+                    {(
+                      [
+                        { key: 'cardBgColor', label: 'Card color' },
+                        { key: 'borderColor', label: 'Border color' },
+                        { key: 'textColor', label: 'Text color' },
+                        { key: 'mutedColor', label: 'Subtle text' },
+                      ] as const
+                    ).map(({ key, label }) => (
+                      <div key={key} className="flex items-center justify-between gap-2">
+                        <span className="text-xs text-[#D4D4D8]">{label}</span>
+                        <label className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-lg border border-white/20">
+                          <input
+                            type="color"
+                            value={draft.design[key]}
+                            onChange={(event) =>
+                              updateDesign({ [key]: event.target.value })
+                            }
+                            aria-label={label}
+                            className="h-10 w-10 cursor-pointer border-0 bg-transparent p-0"
+                          />
+                        </label>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <hr className="border-white/[0.08]" />
+
+              {/* Card Style & Geometry */}
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <span className="text-xs font-semibold text-[#F4F4F5]">Card style</span>
+                  <div className="grid grid-cols-4 gap-1.5 rounded-xl border border-white/[0.08] bg-[#09090B] p-1">
+                    {CARD_STYLE_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => updateDraft({ cardStyle: opt.id as CardStyle })}
+                        className={`h-8 rounded-lg text-xs font-medium transition-colors ${
+                          draft.cardStyle === opt.id
+                            ? 'bg-white/[0.14] text-white'
+                            : 'text-[#A1A1AA] hover:text-white'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <div className="mb-1 flex justify-between text-xs text-[#A1A1AA]">
+                      <span>Corners</span>
+                      <span className="tabular-nums">{draft.design.cardRadius}px</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={36}
+                      value={draft.design.cardRadius}
+                      onChange={(event) =>
+                        updateDesign({ cardRadius: Number(event.target.value) })
+                      }
+                      className="w-full accent-[#F59E0B]"
+                    />
+                  </div>
+                  <div>
+                    <div className="mb-1 flex justify-between text-xs text-[#A1A1AA]">
+                      <span>Card opacity</span>
+                      <span className="tabular-nums">{draft.design.cardOpacity}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={draft.design.cardOpacity}
+                      onChange={(event) =>
+                        updateDesign({ cardOpacity: Number(event.target.value) })
+                      }
+                      className="w-full accent-[#F59E0B]"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <div className="mb-1 flex justify-between text-xs text-[#A1A1AA]">
+                      <span>Border</span>
+                      <span className="tabular-nums">{draft.design.cardBorderWidth}px</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={3}
+                      step={1}
+                      value={draft.design.cardBorderWidth}
+                      onChange={(event) =>
+                        updateDesign({ cardBorderWidth: Number(event.target.value) })
+                      }
+                      className="w-full accent-[#F59E0B]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <span className="block text-xs text-[#A1A1AA]">Shadow</span>
+                    <div className="grid grid-cols-3 gap-1 rounded-lg border border-white/[0.08] bg-[#09090B] p-0.5">
+                      {CARD_SHADOW_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => updateDesign({ cardShadow: opt.id as CardShadow })}
+                          className={`h-7 rounded-md text-[11px] font-medium transition-colors ${
+                            draft.design.cardShadow === opt.id
+                              ? 'bg-white/[0.14] text-white'
+                              : 'text-[#A1A1AA] hover:text-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <hr className="border-white/[0.08]" />
+
+              {/* Layout */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <span className="block text-xs font-semibold text-[#F4F4F5]">Header align</span>
+                  <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/[0.08] bg-[#09090B] p-1">
+                    {(['center', 'left'] as HeaderAlign[]).map((align) => (
+                      <button
+                        key={align}
+                        type="button"
+                        onClick={() => updateDesign({ headerAlign: align })}
+                        className={`h-8 rounded-lg text-xs font-medium capitalize transition-colors ${
+                          draft.design.headerAlign === align
+                            ? 'bg-white/[0.14] text-white'
+                            : 'text-[#A1A1AA] hover:text-white'
+                        }`}
+                      >
+                        {align}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <span className="block text-xs font-semibold text-[#F4F4F5]">Grid columns</span>
+                  <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/[0.08] bg-[#09090B] p-1">
+                    {[1, 2, 3].map((cols) => (
+                      <button
+                        key={cols}
+                        type="button"
+                        onClick={() => updateDesign({ gridColumns: cols })}
+                        className={`h-8 rounded-lg text-xs font-medium tabular-nums transition-colors ${
+                          draft.design.gridColumns === cols
+                            ? 'bg-white/[0.14] text-white'
+                            : 'text-[#A1A1AA] hover:text-white'
+                        }`}
+                      >
+                        {cols}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <hr className="border-white/[0.08]" />
+
+              {/* Font Style (7 fonts) */}
+              <div className="space-y-2.5">
+                <span className="text-xs font-semibold text-[#F4F4F5]">Heading font</span>
+                <div className="grid grid-cols-2 gap-2">
+                  {FONT_STYLE_OPTIONS.map((font) => (
+                    <button
+                      key={font.id}
+                      type="button"
+                      onClick={() => updateDraft({ fontStyle: font.id as FontStyle })}
+                      className={`flex h-12 items-center justify-between rounded-xl border px-3.5 transition-colors ${
+                        draft.fontStyle === font.id
+                          ? 'border-[#F59E0B] bg-white/[0.06] text-white'
+                          : 'border-white/[0.08] bg-[#141418] text-[#D4D4D8] hover:border-white/[0.22]'
+                      }`}
+                    >
+                      <span className={`${font.className} text-base font-semibold`}>Aa</span>
+                      <span className="text-xs">{font.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <hr className="border-white/[0.08]" />
+
+              {/* Full-page Background Photo */}
+              <div className="space-y-3">
+                <span className="text-xs font-semibold text-[#F4F4F5]">Background image</span>
+                {draft.backgroundImageUrl && (
+                  <div className="overflow-hidden rounded-xl border border-white/[0.1]">
+                    <img
+                      src={draft.backgroundImageUrl}
+                      alt="Background preview"
+                      referrerPolicy="no-referrer"
+                      className="h-24 w-full object-cover"
+                    />
+                  </div>
+                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    ref={bgInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={handleBgUpload}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => bgInputRef.current?.click()}
+                    disabled={processingMedia === 'bg' || savingProfile}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/[0.14] bg-white/[0.04] px-3 text-xs font-medium text-[#F4F4F5] hover:border-white/[0.26] disabled:opacity-50"
+                  >
+                    {processingMedia === 'bg' ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="h-3.5 w-3.5" />
+                    )}
+                    <span>{draft.backgroundImageUrl ? 'Change image' : 'Upload background'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowBgUrlInput((prev) => !prev)}
+                    className="h-9 px-2 text-xs text-[#A1A1AA] hover:text-white"
+                  >
+                    URL
+                  </button>
+                  {draft.backgroundImageUrl && (
                     <button
                       type="button"
-                      onClick={() => onEditChannel(item)}
-                      className="flex min-w-0 flex-1 items-center gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]"
+                      onClick={() =>
+                        void persistProfile(
+                          { ...draft, backgroundImageUrl: '' },
+                          'Background removed.'
+                        )
+                      }
+                      className="h-9 px-2 text-xs text-[#A1A1AA] hover:text-[#F87171]"
                     >
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.06] text-[#F4F4F5]">
-                        <PlatformIcon platform={item.platform} className="h-4 w-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-[#F4F4F5]">
-                          {item.label}
-                        </p>
-                        <p className="truncate text-xs text-[#A1A1AA]">
-                          {item.handle || item.url}
-                          {item.qrMode !== 'auto'
-                            ? ` · ${item.qrMode === 'custom_image' ? 'Custom QR' : 'Custom code'}`
-                            : ''}
-                        </p>
-                      </div>
+                      Remove
                     </button>
+                  )}
+                </div>
 
-                    <div className="flex shrink-0 items-center gap-0.5">
+                {showBgUrlInput && (
+                  <input
+                    type="text"
+                    value={draft.backgroundImageUrl.startsWith('data:') ? '' : draft.backgroundImageUrl}
+                    onChange={(event) => updateDraft({ backgroundImageUrl: event.target.value })}
+                    placeholder="https://example.com/wallpaper.jpg"
+                    className="h-10 w-full rounded-lg border border-white/[0.1] bg-[#16161A] px-3 text-sm text-[#F4F4F5] placeholder:text-[#71717A] focus:border-[#F59E0B] focus:outline-none"
+                  />
+                )}
+
+                {draft.backgroundImageUrl && (
+                  <div className="grid grid-cols-2 gap-4 pt-1">
+                    <div>
+                      <div className="mb-1 flex justify-between text-xs text-[#A1A1AA]">
+                        <span>Dim</span>
+                        <span className="tabular-nums">{draft.bgDim}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={LIMITS.BG_DIM_MAX}
+                        value={draft.bgDim}
+                        onChange={(event) => updateDraft({ bgDim: Number(event.target.value) })}
+                        className="w-full accent-[#F59E0B]"
+                      />
+                    </div>
+                    <div>
+                      <div className="mb-1 flex justify-between text-xs text-[#A1A1AA]">
+                        <span>Blur</span>
+                        <span className="tabular-nums">{draft.bgBlur}px</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={LIMITS.BG_BLUR_MAX}
+                        value={draft.bgBlur}
+                        onChange={(event) => updateDraft({ bgBlur: Number(event.target.value) })}
+                        className="w-full accent-[#F59E0B]"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <hr className="border-white/[0.08]" />
+
+              {/* QR Code Colors (Ink + Plate) */}
+              <div className="space-y-4">
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[#F4F4F5]">QR code ink color</span>
+                    <span className="text-[11px] tabular-nums text-[#A1A1AA]">{draft.qrFgColor}</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {QR_INK_SWATCHES.map((swatch) => (
+                      <button
+                        key={swatch.hex}
+                        type="button"
+                        onClick={() => updateDraft({ qrFgColor: swatch.hex })}
+                        title={swatch.label}
+                        aria-label={`QR ink color ${swatch.label}`}
+                        className={`h-8 w-8 rounded-lg border-2 bg-white p-1 transition-transform hover:scale-105 ${
+                          draft.qrFgColor.toLowerCase() === swatch.hex.toLowerCase()
+                            ? 'border-[#F59E0B]'
+                            : 'border-white/20'
+                        }`}
+                      >
+                        <span
+                          className="block h-full w-full rounded-sm"
+                          style={{ backgroundColor: swatch.hex }}
+                        />
+                      </button>
+                    ))}
+                    <label
+                      title="Pick custom QR ink color"
+                      className="flex h-8 w-8 cursor-pointer items-center justify-center overflow-hidden rounded-lg border border-white/25 bg-[#18181B]"
+                    >
+                      <input
+                        type="color"
+                        value={draft.qrFgColor}
+                        onChange={(event) => updateDraft({ qrFgColor: event.target.value })}
+                        className="h-10 w-10 cursor-pointer border-0 bg-transparent p-0"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[#F4F4F5]">QR plate background</span>
+                    <span className="text-[11px] tabular-nums text-[#A1A1AA]">
+                      {draft.design.qrBgColor}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {QR_BG_SWATCHES.map((swatch) => (
+                      <button
+                        key={swatch.hex}
+                        type="button"
+                        onClick={() => updateDesign({ qrBgColor: swatch.hex })}
+                        title={swatch.label}
+                        aria-label={`QR plate color ${swatch.label}`}
+                        className={`h-8 w-8 rounded-lg border-2 transition-transform hover:scale-105 ${
+                          draft.design.qrBgColor.toLowerCase() === swatch.hex.toLowerCase()
+                            ? 'border-[#F59E0B]'
+                            : 'border-white/25'
+                        }`}
+                        style={{ backgroundColor: swatch.hex }}
+                      />
+                    ))}
+                    <label
+                      title="Pick custom QR plate color"
+                      className="flex h-8 w-8 cursor-pointer items-center justify-center overflow-hidden rounded-lg border border-white/25 bg-[#18181B]"
+                    >
+                      <input
+                        type="color"
+                        value={draft.design.qrBgColor}
+                        onChange={(event) => updateDesign({ qrBgColor: event.target.value })}
+                        className="h-10 w-10 cursor-pointer border-0 bg-transparent p-0"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {(isLightHex(draft.qrFgColor) && isLightHex(draft.design.qrBgColor)) ||
+                (!isLightHex(draft.qrFgColor) && !isLightHex(draft.design.qrBgColor)) ? (
+                  <p className="text-[11px] text-[#FBBF24]">
+                    Keep strong contrast between QR ink and plate so phone cameras can scan easily.
+                  </p>
+                ) : null}
+              </div>
+            </div>
+          )}
+
+          {/* TAB 3: BLOCKS */}
+          {activeTab === 'blocks' && (
+            <div className="space-y-6">
+              <div className="space-y-3">
+                <p className="text-xs text-[#A1A1AA]">
+                  Add photos, custom text, quotes, or featured link cards anywhere on your page.
+                </p>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {(
+                    [
+                      { type: 'image', label: 'Photo', icon: ImageIcon },
+                      { type: 'text', label: 'Text', icon: Type },
+                      { type: 'quote', label: 'Quote', icon: Quote },
+                      { type: 'callout', label: 'Feature card', icon: Sparkles },
+                      { type: 'divider', label: 'Divider', icon: Minus },
+                    ] as const
+                  ).map(({ type, label, icon: Icon }) => (
+                    <button
+                      key={type}
+                      type="button"
+                      onClick={() => onCreateBlock(type)}
+                      className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-white/[0.1] bg-[#141418] px-3 text-xs font-medium text-[#F4F4F5] transition-colors hover:border-[#F59E0B]/60 hover:bg-white/[0.06]"
+                    >
+                      <Icon className="h-3.5 w-3.5 text-[#F59E0B]" />
+                      <span>{label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <hr className="border-white/[0.08]" />
+
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-semibold text-[#F4F4F5]">Your blocks</h3>
+                  <span className="text-xs tabular-nums text-[#A1A1AA]">
+                    {blocks.length} total
+                  </span>
+                </div>
+
+                {blocks.length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-white/[0.12] px-4 py-8 text-center text-xs text-[#A1A1AA]">
+                    No custom blocks yet. Tap any option above to add pictures, text, or quotes.
+                  </p>
+                ) : (
+                  blocks.map((block, index) => (
+                    <div
+                      key={block.id}
+                      className={`flex items-center justify-between gap-2 rounded-xl border p-3 ${
+                        block.visible
+                          ? 'border-white/[0.09] bg-[#141418]'
+                          : 'border-white/[0.05] bg-[#111114] opacity-60'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onEditBlock(block)}
+                        className="min-w-0 flex-1 text-left"
+                      >
+                        <p className="truncate text-sm font-medium capitalize text-[#F4F4F5]">
+                          {block.title || block.body.slice(0, 32) || `${block.type} block`}
+                        </p>
+                        <p className="text-[11px] text-[#A1A1AA]">
+                          {block.type} · {block.placement === 'above' ? 'Above socials' : 'Below socials'}
+                        </p>
+                      </button>
+
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={() => onEditBlock(block)}
+                          aria-label="Edit block"
+                          className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-white/[0.06] hover:text-white"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void moveBlock(index, -1)}
+                          disabled={index === 0}
+                          aria-label="Move block up"
+                          className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-white/[0.06] hover:text-white disabled:opacity-30"
+                        >
+                          <ArrowUp className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void moveBlock(index, 1)}
+                          disabled={index === blocks.length - 1}
+                          aria-label="Move block down"
+                          className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-white/[0.06] hover:text-white disabled:opacity-30"
+                        >
+                          <ArrowDown className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void onSaveBlock({ ...block, visible: !block.visible })}
+                          aria-label={block.visible ? 'Hide block' : 'Show block'}
+                          className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-white/[0.06] hover:text-white"
+                        >
+                          {block.visible ? (
+                            <Eye className="h-3.5 w-3.5" />
+                          ) : (
+                            <EyeOff className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void onDeleteBlock(block.id)}
+                          aria-label="Remove block"
+                          className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-red-500/15 hover:text-[#F87171]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* TAB 4: SOCIALS */}
+          {activeTab === 'socials' && (
+            <div className="space-y-6">
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-semibold text-[#F4F4F5]">Your socials</h3>
+                  <span className="text-xs tabular-nums text-[#A1A1AA]">{socials.length} total</span>
+                </div>
+
+                {socials.length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-white/[0.12] px-4 py-6 text-center text-xs text-[#A1A1AA]">
+                    No channels yet. Add one below.
+                  </p>
+                ) : (
+                  socials.map((item, index) => (
+                    <div
+                      key={item.id}
+                      className={`flex items-center justify-between gap-2 rounded-xl border p-3 ${
+                        item.visible
+                          ? 'border-white/[0.09] bg-[#141418]'
+                          : 'border-white/[0.05] bg-[#111114] opacity-60'
+                      }`}
+                    >
                       <button
                         type="button"
                         onClick={() => onEditChannel(item)}
-                        aria-label={`Edit ${item.label}`}
-                        title="Edit link & QR"
-                        className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-white/[0.06] hover:text-white"
+                        className="flex min-w-0 flex-1 items-center gap-3 text-left"
                       >
-                        <Pencil className="h-3.5 w-3.5" />
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.06] text-[#F4F4F5]">
+                          <PlatformIcon platform={item.platform} className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-[#F4F4F5]">{item.label}</p>
+                          <p className="truncate text-xs text-[#A1A1AA]">
+                            {item.handle || item.url}
+                          </p>
+                        </div>
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => moveItem(index, -1)}
-                        disabled={index === 0}
-                        aria-label={`Move ${item.label} up`}
-                        className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-white/[0.06] hover:text-white disabled:opacity-30"
-                      >
-                        <ArrowUp className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => moveItem(index, 1)}
-                        disabled={index === socials.length - 1}
-                        aria-label={`Move ${item.label} down`}
-                        className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-white/[0.06] hover:text-white disabled:opacity-30"
-                      >
-                        <ArrowDown className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => toggleVisibility(item)}
-                        aria-label={
-                          item.visible ? `Hide ${item.label}` : `Show ${item.label}`
-                        }
-                        className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-white/[0.06] hover:text-white"
-                      >
-                        {item.visible ? (
-                          <Eye className="h-3.5 w-3.5" />
-                        ) : (
-                          <EyeOff className="h-3.5 w-3.5" />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteSocial(item.id)}
-                        aria-label={`Remove ${item.label}`}
-                        className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-red-500/15 hover:text-[#F87171]"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={() => onEditChannel(item)}
+                          aria-label={`Edit ${item.label}`}
+                          className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-white/[0.06] hover:text-white"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void moveSocial(index, -1)}
+                          disabled={index === 0}
+                          aria-label={`Move ${item.label} up`}
+                          className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-white/[0.06] hover:text-white disabled:opacity-30"
+                        >
+                          <ArrowUp className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void moveSocial(index, 1)}
+                          disabled={index === socials.length - 1}
+                          aria-label={`Move ${item.label} down`}
+                          className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-white/[0.06] hover:text-white disabled:opacity-30"
+                        >
+                          <ArrowDown className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void onSaveSocial({ ...item, visible: !item.visible })}
+                          aria-label={item.visible ? `Hide ${item.label}` : `Show ${item.label}`}
+                          className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-white/[0.06] hover:text-white"
+                        >
+                          {item.visible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void onDeleteSocial(item.id)}
+                          aria-label={`Remove ${item.label}`}
+                          className="flex h-8 w-8 items-center justify-center rounded-lg text-[#A1A1AA] hover:bg-red-500/15 hover:text-[#F87171]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
-            )}
-          </section>
 
-          <hr className="border-white/[0.08]" />
+              <hr className="border-white/[0.08]" />
 
-          {/* Add new channel form */}
-          <section className="space-y-3">
-            <h3 className="text-sm font-semibold text-[#F4F4F5]">
-              Add a channel
-            </h3>
-            <form onSubmit={handleAddSocial} className="space-y-3">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label
-                    htmlFor="new-platform"
-                    className="mb-1.5 block text-xs font-medium text-[#A1A1AA]"
-                  >
-                    Platform
-                  </label>
+              <form onSubmit={handleAddSocial} className="space-y-3">
+                <h3 className="text-xs font-semibold text-[#F4F4F5]">Add a channel</h3>
+                <div className="grid grid-cols-2 gap-3">
                   <select
-                    id="new-platform"
                     value={newPlatform}
-                    onChange={(event) =>
-                      handlePlatformChange(event.target.value as SocialPlatform)
-                    }
-                    className="h-10 w-full rounded-lg border border-white/[0.1] bg-[#16161A] px-3 text-sm text-[#F4F4F5] focus:border-[#F59E0B] focus:outline-none"
+                    onChange={(event) => handlePlatformChange(event.target.value as SocialPlatform)}
+                    aria-label="Platform"
+                    className="h-10 rounded-lg border border-white/[0.1] bg-[#16161A] px-3 text-sm text-[#F4F4F5] focus:border-[#F59E0B] focus:outline-none"
                   >
                     {PLATFORM_PRESETS.map((preset) => (
                       <option key={preset.id} value={preset.id}>
@@ -768,53 +1698,26 @@ export function ManageLinksDrawer({
                       </option>
                     ))}
                   </select>
-                </div>
-                <div>
-                  <label
-                    htmlFor="new-label"
-                    className="mb-1.5 block text-xs font-medium text-[#A1A1AA]"
-                  >
-                    Display name
-                  </label>
                   <input
-                    id="new-label"
                     type="text"
                     maxLength={LIMITS.LABEL_MAX}
                     value={newLabel}
                     onChange={(event) => setNewLabel(event.target.value)}
                     placeholder={selectedPreset.label}
-                    className="h-10 w-full rounded-lg border border-white/[0.1] bg-[#16161A] px-3 text-sm text-[#F4F4F5] placeholder:text-[#71717A] focus:border-[#F59E0B] focus:outline-none"
+                    aria-label="Display name"
+                    className="h-10 rounded-lg border border-white/[0.1] bg-[#16161A] px-3 text-sm text-[#F4F4F5] placeholder:text-[#71717A] focus:border-[#F59E0B] focus:outline-none"
                   />
                 </div>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="new-handle"
-                  className="mb-1.5 block text-xs font-medium text-[#A1A1AA]"
-                >
-                  Handle (optional)
-                </label>
                 <input
-                  id="new-handle"
                   type="text"
                   maxLength={LIMITS.HANDLE_MAX}
                   value={newHandle}
                   onChange={(event) => setNewHandle(event.target.value)}
                   placeholder={selectedPreset.handlePlaceholder}
+                  aria-label="Handle"
                   className="h-10 w-full rounded-lg border border-white/[0.1] bg-[#16161A] px-3 text-sm text-[#F4F4F5] placeholder:text-[#71717A] focus:border-[#F59E0B] focus:outline-none"
                 />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="new-url"
-                  className="mb-1.5 block text-xs font-medium text-[#A1A1AA]"
-                >
-                  Link URL
-                </label>
                 <input
-                  id="new-url"
                   type="text"
                   maxLength={LIMITS.URL_MAX}
                   value={newUrl}
@@ -823,13 +1726,12 @@ export function ManageLinksDrawer({
                     setFormError('');
                   }}
                   placeholder={selectedPreset.urlPlaceholder}
+                  aria-label="Link URL"
                   className="h-10 w-full rounded-lg border border-white/[0.1] bg-[#16161A] px-3 text-sm text-[#F4F4F5] placeholder:text-[#71717A] focus:border-[#F59E0B] focus:outline-none"
                 />
-              </div>
 
-              <div className="space-y-2.5 pt-1">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-[#A1A1AA]">QR code</span>
+                  <span className="text-xs text-[#A1A1AA]">QR code</span>
                   <div className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#09090B] p-1">
                     {(
                       [
@@ -845,10 +1747,8 @@ export function ManageLinksDrawer({
                           setNewQrMode(tab.id);
                           setFormError('');
                         }}
-                        className={`h-7 whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition-colors ${
-                          newQrMode === tab.id
-                            ? 'bg-white/[0.14] text-[#F4F4F5]'
-                            : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
+                        className={`h-7 rounded-md px-2.5 text-xs font-medium transition-colors ${
+                          newQrMode === tab.id ? 'bg-white/[0.14] text-white' : 'text-[#A1A1AA] hover:text-white'
                         }`}
                       >
                         {tab.label}
@@ -862,11 +1762,8 @@ export function ManageLinksDrawer({
                     type="text"
                     maxLength={LIMITS.QR_VALUE_MAX}
                     value={newQrValue}
-                    onChange={(event) => {
-                      setNewQrValue(event.target.value);
-                      setFormError('');
-                    }}
-                    placeholder="Custom URL or text to encode in QR"
+                    onChange={(event) => setNewQrValue(event.target.value)}
+                    placeholder="Custom URL or text for QR"
                     aria-label="Custom QR value"
                     className="h-10 w-full rounded-lg border border-white/[0.1] bg-[#16161A] px-3 text-sm text-[#F4F4F5] placeholder:text-[#71717A] focus:border-[#F59E0B] focus:outline-none"
                   />
@@ -885,15 +1782,15 @@ export function ManageLinksDrawer({
                       <button
                         type="button"
                         onClick={() => qrFileInputRef.current?.click()}
-                        disabled={qrProcessing}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/[0.14] bg-white/[0.04] px-3 text-xs font-medium text-[#F4F4F5] hover:border-white/[0.26]"
+                        disabled={processingMedia === 'qr'}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/[0.14] bg-white/[0.04] px-3 text-xs font-medium text-[#F4F4F5]"
                       >
-                        {qrProcessing ? (
+                        {processingMedia === 'qr' ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
                         ) : (
                           <Upload className="h-3.5 w-3.5" />
                         )}
-                        <span>{newQrImageUrl ? 'Replace QR image' : 'Upload QR image'}</span>
+                        <span>{newQrImageUrl ? 'Replace QR' : 'Upload QR'}</span>
                       </button>
                       {newQrImageUrl && (
                         <button
@@ -908,63 +1805,70 @@ export function ManageLinksDrawer({
                     <input
                       type="text"
                       value={newQrImageUrl.startsWith('data:') ? '' : newQrImageUrl}
-                      onChange={(event) => {
-                        setNewQrImageUrl(event.target.value);
-                        setFormError('');
-                      }}
+                      onChange={(event) => setNewQrImageUrl(event.target.value)}
                       placeholder="Or paste QR image URL (https://...)"
-                      aria-label="New QR image URL"
+                      aria-label="QR image URL"
                       className="h-9 w-full rounded-lg border border-white/[0.1] bg-[#16161A] px-3 text-xs text-[#F4F4F5] placeholder:text-[#71717A] focus:border-[#F59E0B] focus:outline-none"
                     />
                   </div>
                 )}
-              </div>
 
-              {formError && <p className="text-xs text-[#F87171]">{formError}</p>}
+                {formError && <p className="text-xs text-[#F87171]">{formError}</p>}
 
-              <button
-                type="submit"
-                disabled={adding || qrProcessing}
-                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#F4F4F5] px-4 text-sm font-semibold text-[#09090B] transition-colors hover:bg-[#F59E0B] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B]"
-              >
-                {adding ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Plus className="h-4 w-4" />
-                )}
-                <span>{adding ? 'Adding...' : 'Add channel'}</span>
-              </button>
-            </form>
-          </section>
+                <button
+                  type="submit"
+                  disabled={addingSocial || processingMedia === 'qr'}
+                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#F4F4F5] px-4 text-sm font-semibold text-[#09090B] hover:bg-[#F59E0B] disabled:opacity-50"
+                >
+                  {addingSocial ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+                  <span>{addingSocial ? 'Adding...' : 'Add channel'}</span>
+                </button>
+              </form>
+            </div>
+          )}
         </div>
 
-        {/* Drawer footer */}
-        <div className="flex items-center justify-between border-t border-white/[0.08] px-6 py-4">
-          <button
-            type="button"
-            onClick={handleResetClick}
-            disabled={resetting}
-            className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors disabled:opacity-50 ${
-              confirmReset
-                ? 'bg-red-500/15 text-[#F87171] hover:bg-red-500/25'
-                : 'text-[#A1A1AA] hover:bg-white/[0.06] hover:text-white'
-            }`}
-          >
-            {resetting ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <RotateCcw className="h-3.5 w-3.5" />
-            )}
-            <span>{confirmReset ? 'Confirm reset' : 'Reset defaults'}</span>
-          </button>
+        {/* Sticky footer with Save button for Profile & Design tabs */}
+        <div className="space-y-2 border-t border-white/[0.08] px-6 py-4">
+          {errorMessage && <p className="text-xs text-[#F87171]">{errorMessage}</p>}
+          {statusMessage && <p className="text-xs text-[#FBBF24]">{statusMessage}</p>}
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="inline-flex h-9 items-center rounded-lg border border-white/[0.14] px-4 text-xs font-medium text-[#F4F4F5] transition-colors hover:border-white/[0.28]"
-          >
-            Done
-          </button>
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={handleResetClick}
+              disabled={resetting}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors ${
+                confirmReset
+                  ? 'bg-red-500/15 text-[#F87171] hover:bg-red-500/25'
+                  : 'text-[#A1A1AA] hover:bg-white/[0.06] hover:text-white'
+              }`}
+            >
+              {resetting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />}
+              <span>{confirmReset ? 'Confirm reset' : 'Reset'}</span>
+            </button>
+
+            <div className="flex items-center gap-2">
+              {(activeTab === 'profile' || activeTab === 'design') && (
+                <button
+                  type="button"
+                  onClick={() => void handleSaveDraftClick()}
+                  disabled={savingProfile || !isDirty}
+                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#F4F4F5] px-4 text-xs font-semibold text-[#09090B] transition-colors hover:bg-[#F59E0B] disabled:opacity-40"
+                >
+                  {savingProfile && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  <span>{savingProfile ? 'Saving...' : 'Save changes'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleCloseDrawer}
+                className="inline-flex h-9 items-center rounded-lg border border-white/[0.14] px-4 text-xs font-medium text-[#F4F4F5] hover:border-white/[0.28]"
+              >
+                Done
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
